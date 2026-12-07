@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Підтвердження пошти{% endblock %}
+
+{% block content %}
+
+<div class="auth-container">
+
+    <h1>Підтверди свою пошту</h1>
+
+    <p>
+        Залишився один крок до завершення реєстрації.
+    </p>
+
+    <form method="POST"
+          action="{{ url_for('auth.verify_email', token=token) }}">
+
+        <input type="hidden" name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <input type="submit" value="Підтвердити пошту">
+
+    </form>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Головна{% endblock %}
+
+{% block content %}
+
+<div class="main-container">
+
+    <header>
+
+        <p>Привіт, {{ current_user.name }}!</p>
+
+        <form method="POST"
+              action="{{ url_for('auth.logout') }}">
+
+            {{ logout_form.hidden_tag() }}
+            {{ logout_form.submit() }}
+
+        </form>
+
+    </header>
+
+    <section>
+
+        <h1>Куди прямуємо?</h1>
+
+        <p>Сплануй свою наступну подорож.</p>
+
+    </section>
+
+</div>
+
+{% endblock %}

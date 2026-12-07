@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Підтвердження пошти{% endblock %}
+
+{% block content %}
+
+<div class="auth-container">
+
+    <h1>Перевір свою пошту</h1>
+
+    <p>Лист для підтвердження має надійти на адресу:</p>
+
+    <p><strong>{{ current_user.email }}</strong></p>
+
+    <p>
+        Перейди за посиланням у листі,
+        щоб завершити реєстрацію.
+    </p>
+
+    <p>Не отримала листа? Перевір папку «Спам».</p>
+
+    <form method="POST"
+          action="{{ url_for('auth.resend_verification') }}">
+
+        <input type="hidden" name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <input type="submit" value="Надіслати лист повторно">
+
+    </form>
+
+    <br>
+
+    <form method="POST" action="{{ url_for('auth.logout') }}">
+
+        {{ logout_form.hidden_tag() }}
+        {{ logout_form.submit() }}
+
+    </form>
+
+</div>
+
+{% endblock %}

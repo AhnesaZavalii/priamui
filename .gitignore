@@ -1,0 +1,62 @@
+# Virtual environment
+.venv/
+venv/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+/config.local.py
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# PyCharm settings
+.idea/
+
+# Test cache
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*.log
+*~
+
+# Database backups and local exports
+*.sql
+!/database/schema.sql
+!/database/seed.sql
+!/database/verify_schema.sql
+*.dump
+*.backup
+*.bak
+*.sql.gz
+*.sql.zip
+*.sql.bz2
+*.sql.xz
+*.sql.zst
+*.pgdump
+*.tar
+/backups/
+/database/actual_schema.csv
+/database/expected_schema.csv
+
+# Superseded ER diagram
+/travel_planner.pgerd
+
+# Manual mail check
+/test_mail.py
