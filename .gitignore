@@ -21,6 +21,19 @@ __pycache__/
 # PyCharm settings
 .idea/
 
+# Local AI tool configurations
+/AGENTS.md
+/.agents/
+/.codex/
+/.claude/
+/CLAUDE.md
+/.cursor/
+/.cursorrules
+/.windsurf/
+/.windsurfrules
+/.github/copilot-instructions.md
+/.github/instructions/
+
 # Test cache
 .pytest_cache/
 .mypy_cache/
