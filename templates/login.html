@@ -1,50 +1,14 @@
-{% extends "base.html" %}
-
+{% extends "auth_base.html" %}
+{% from "_auth_fields.html" import field_input %}
 {% block title %}Вхід{% endblock %}
-
-{% block content %}
-
-<div class="auth-container">
-
-    <h1>З поверненням!</h1>
-
-    <p>Готова до нових подорожей? Спочатку увійди в акаунт.</p>
-
-    <form method="POST">
-
-        {{ form.hidden_tag() }}
-
-        <div class="form-group">
-            {{ form.email.label }}
-            {{ form.email(placeholder="name@example.com") }}
-
-            {% for error in form.email.errors %}
-                <p class="error">{{ error }}</p>
-            {% endfor %}
-        </div>
-
-        <div class="form-group">
-            {{ form.password.label }}
-            {{ form.password(placeholder="Введи пароль") }}
-
-            {% for error in form.password.errors %}
-                <p class="error">{{ error }}</p>
-            {% endfor %}
-        </div>
-    <p>
-        <a href="{{ url_for('auth.forgot_password') }}">
-        Забули пароль?
-        </a>
-    </p>
-        {{ form.submit() }}
-
-    </form>
-
-    <p>
-        Ще не маєш акаунта?
-        <a href="{{ url_for('auth.register') }}">Зареєструватися</a>
-    </p>
-
-</div>
-
+{% block heading %}{{ ["О, знову ви!", "Давно не бачились!", "Знову пакуємо валізи?", "Вже скучили за подорожами?"] | random }}{% endblock %}
+{% block auth_content %}
+<form method="post" class="auth-form">
+    {{ form.hidden_tag() }}
+    {{ field_input(form.email, "email", "email") }}
+    {{ field_input(form.password, "current-password", password=true) }}
+    <a class="form-link" href="{{ url_for('auth.forgot_password') }}">Забули пароль?</a>
+    {{ form.submit() }}
+</form>
+<p class="auth-footer">Ще немає акаунта? <a href="{{ url_for('auth.register') }}">Зареєструватися</a></p>
 {% endblock %}

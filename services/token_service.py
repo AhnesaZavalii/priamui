@@ -9,7 +9,7 @@ def get_serializer():
     return URLSafeTimedSerializer(Config.SECRET_KEY)
 
 
-# Генерація токена
+# Окремі солі не дають використати токен для іншої дії.
 def generate_verification_token(user):
 
     return get_serializer().dumps(
@@ -21,7 +21,6 @@ def generate_verification_token(user):
     )
 
 
-# Перевірка токена
 def verify_email_token(token):
 
     try:
@@ -45,7 +44,6 @@ def verify_email_token(token):
     except (SignatureExpired, BadSignature):
         return None
 
-# Створення захищеного відбитка поточного хешу пароля
 def password_fingerprint(password_hash):
     return hmac.new(
         Config.SECRET_KEY.encode(),
@@ -53,7 +51,6 @@ def password_fingerprint(password_hash):
         hashlib.sha256
     ).hexdigest()
 
-# Генерація токена для відновлення пароля
 def generate_reset_token(user):
 
     return get_serializer().dumps(
@@ -65,7 +62,6 @@ def generate_reset_token(user):
         salt="password-reset"
     )
 
-# Перевірка токена відновлення пароля
 def verify_reset_token(token):
 
     try:

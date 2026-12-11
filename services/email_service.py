@@ -1,6 +1,7 @@
+from email.utils import make_msgid
 from smtplib import SMTPException
 
-from flask import current_app
+from flask import current_app, render_template
 from flask_mail import Message
 
 from config import Config
@@ -14,40 +15,47 @@ def send_message(message):
         raise SMTPException("Mail sender is not configured")
     mail.send(message)
 
-# Надсилання листа для підтвердження пошти
+
+def add_html_content(message, template, user_name, action_url):
+    # Вкладений PNG не потребує публічної адреси для завантаження логотипа.
+    logo_id = make_msgid(domain="priamui")
+    message.html = render_template(
+        template, user_name=user_name, action_url=action_url, logo_cid=logo_id[1:-1]
+    )
+    with current_app.open_resource("static/images/logo-email.png") as logo:
+        message.attach(
+            "priamui.png", "image/png", logo.read(), "inline", {"Content-ID": logo_id}
+        )
+
+
 def send_verification_email(user):
 
-    # Генеруємо токен
     token = generate_verification_token(user)
 
-    # Формуємо посилання для підтвердження
     verification_url = (
         f"{Config.APP_URL}/verify-email/{token}"
     )
 
-    # Створюємо електронний лист
     message = Message(
         subject="Підтвердження пошти — Priamui",
         recipients=[user.email]
     )
 
-    # Текст листа
     message.body = (
         f"Привіт, {user.name}!\n\n"
-        "Підтвердь свою електронну адресу, "
+        "Підтвердьте свою електронну адресу, "
         "щоб завершити реєстрацію в Priamui.\n\n"
         f"{verification_url}\n\n"
         "Посилання дійсне протягом 24 годин.\n\n"
-        "Якщо ти не реєструвався в Priamui, "
-        "просто проігноруй цей лист.\n\n"
+        "Якщо ви не створювали акаунт у Priamui, "
+        "можете проігнорувати цей лист.\n\n"
         "До зустрічі,\n"
         "Команда Priamui"
     )
 
-    # Надсилаємо лист
+    add_html_content(message, "email/verify_email.html", user.name, verification_url)
     send_message(message)
 
-# Надсилання листа для відновлення пароля
 def send_password_reset_email(user):
 
     token = generate_reset_token(user)
@@ -62,14 +70,15 @@ def send_password_reset_email(user):
     message.body = (
         f"Привіт, {user.name}!\n\n"
         "Отримали запит на відновлення пароля "
-        "до твого акаунта в Priamui.\n\n"
-        "Щоб створити новий пароль, перейди за посиланням:\n\n"
+        "до вашого акаунта в Priamui.\n\n"
+        "Щоб створити новий пароль, перейдіть за посиланням:\n\n"
         f"{reset_url}\n\n"
         "Посилання дійсне протягом 30 хвилин.\n\n"
-        "Якщо ти не надсилав запит на відновлення пароля, "
-        "просто проігноруй цей лист.\n\n"
+        "Якщо ви не просили відновити пароль, "
+        "можете проігнорувати цей лист.\n\n"
         "До зустрічі,\n"
         "Команда Priamui"
     )
 
+    add_html_content(message, "email/reset_password.html", user.name, reset_url)
     send_message(message)

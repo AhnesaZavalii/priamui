@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ heading }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#FBE0EB;color:#392D42;font-family:Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FBE0EB"
+           style="background-color:#FBE0EB;">
+        <tr>
+            <td align="center" style="padding:20px 12px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFCFE"
+                       style="width:100%;max-width:560px;table-layout:fixed;background-color:#FFFCFE;border:1px solid #E8BBD3;border-radius:20px;">
+                    <tr>
+                        <td style="padding:24px;color:#392D42;font-size:16px;line-height:1.5;">
+                            <img src="cid:{{ logo_cid }}" width="144" height="68" alt=""
+                                 style="display:block;margin:0 auto 16px;border:0;">
+                            <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;font-weight:600;">
+                                {{ heading }}
+                            </h1>
+                            <p style="margin:0 0 12px;">Привіт, {{ user_name }}!</p>
+                            <p style="margin:0 0 20px;">{{ introduction }}</p>
+                            <table role="presentation" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td bgcolor="#D77CA8" style="background-color:#D77CA8;border-radius:12px;">
+                                        <a href="{{ action_url }}"
+                                           style="display:inline-block;padding:12px 20px;color:#392D42;font-size:16px;font-weight:700;text-decoration:none;">
+                                            {{ button_label }}
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+                            <p style="margin:20px 0 8px;font-size:14px;">{{ expiry }}</p>
+                            <p style="margin:0 0 16px;font-size:14px;">
+                                Якщо кнопка не відкривається, скористайтеся посиланням:<br>
+                                <a href="{{ action_url }}" style="color:#A64A7B;overflow-wrap:anywhere;word-break:break-all;">{{ action_url }}</a>
+                            </p>
+                            <p style="margin:0 0 16px;">{{ ignore_message }}</p>
+                            <p style="margin:0;">До зустрічі,<br>команда Priamui</p>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

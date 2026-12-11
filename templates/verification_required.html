@@ -1,43 +1,25 @@
-{% extends "base.html" %}
-
-{% block title %}Підтвердження пошти{% endblock %}
-
-{% block content %}
-
-<div class="auth-container">
-
-    <h1>Перевір свою пошту</h1>
-
-    <p>Лист для підтвердження має надійти на адресу:</p>
-
-    <p><strong>{{ current_user.email }}</strong></p>
-
-    <p>
-        Перейди за посиланням у листі,
-        щоб завершити реєстрацію.
+{% extends "auth_base.html" %}
+{% block title %}Очікування підтвердження пошти{% endblock %}
+{% block heading %}
+    {{ ["Ще одна маленька формальність.", "Не поспішайте, ще один крок!", "Зазирнете у пошту?",
+        "Ми вже майже в дорозі!", "Перед тим, як вирушити…", "Ще трішки, і вирушаємо!",
+        "Здається, ми щось забули…"] | random }}
+{% endblock %}
+{% block auth_content %}
+<p class="auth-copy">Відкрийте лист, надісланий на <strong>{{ current_user.email }}</strong>,
+    і перейдіть за посиланням, щоб підтвердити електронну адресу.</p>
+<p class="hint auth-copy">Листа немає? Перевірте папку «Спам».</p>
+<form method="post" class="auth-form" action="{{ url_for('auth.resend_verification') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button" data-resend-seconds="{{ resend_seconds }}"
+            aria-describedby="resend-wait">Надіслати лист повторно</button>
+    <p id="resend-wait" class="hint resend-wait" hidden>
+        Повторне надсилання через <span data-resend-time></span> с
     </p>
-
-    <p>Не отримала листа? Перевір папку «Спам».</p>
-
-    <form method="POST"
-          action="{{ url_for('auth.resend_verification') }}">
-
-        <input type="hidden" name="csrf_token"
-               value="{{ csrf_token() }}">
-
-        <input type="submit" value="Надіслати лист повторно">
-
-    </form>
-
-    <br>
-
-    <form method="POST" action="{{ url_for('auth.logout') }}">
-
-        {{ logout_form.hidden_tag() }}
-        {{ logout_form.submit() }}
-
-    </form>
-
-</div>
-
+    <span class="visually-hidden" role="status" data-resend-status></span>
+</form>
+<form method="post" class="auth-footer" action="{{ url_for('auth.logout') }}">
+    {{ logout_form.hidden_tag() }}
+    {{ logout_form.submit(class_="button-secondary") }}
+</form>
 {% endblock %}

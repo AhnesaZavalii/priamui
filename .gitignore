@@ -22,9 +22,13 @@ __pycache__/
 .idea/
 
 # Local AI tool configurations
-/AGENTS.md
-/.agents/
-/.codex/
+AGENTS.md
+.agents/
+.codex/
+/skills/
+/prompts/
+/chat-history/
+/.ai-cache/
 /.claude/
 /CLAUDE.md
 /.cursor/

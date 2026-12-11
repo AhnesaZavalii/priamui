@@ -218,7 +218,6 @@ CREATE TABLE public.transport_segments (
     CONSTRAINT transport_segments_transport_type_check CHECK (((transport_type)::text = ANY ((ARRAY['flight'::character varying, 'bus'::character varying, 'train'::character varying])::text[])))
 );
 
--- Первинні ключі й обмеження унікальності.
 ALTER TABLE ONLY public.accommodation_offers
     ADD CONSTRAINT accommodation_offers_pkey PRIMARY KEY (id);
 
@@ -282,7 +281,7 @@ ALTER TABLE ONLY public.users
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
 
--- Зовнішні ключі додаються після створення всіх таблиць і ключів.
+-- Зовнішні ключі потребують уже створених таблиць і ключів.
 ALTER TABLE ONLY public.accommodation_offers
     ADD CONSTRAINT accommodation_offers_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
 
@@ -337,7 +336,6 @@ ALTER TABLE ONLY public.trips
 ALTER TABLE ONLY public.trips
     ADD CONSTRAINT trips_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
--- Індекси для пошуку та сортування.
 CREATE INDEX idx_accommodation_price ON public.accommodation_offers USING btree (trip_id, total_price);
 CREATE INDEX idx_cities_country ON public.cities USING btree (country_id);
 CREATE INDEX idx_place_categories_category ON public.place_categories USING btree (category_id);

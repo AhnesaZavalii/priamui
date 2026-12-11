@@ -3,14 +3,13 @@ from wtforms import StringField, PasswordField, SubmitField
 from wtforms.validators import DataRequired, Email, Length, EqualTo
 
 
-# Форма реєстрації
 class RegisterForm(FlaskForm):
 
     name = StringField(
         "Ім'я",
         validators=[
             DataRequired(message="Введіть своє ім'я"),
-            Length(min=2, max=100)
+            Length(min=2, max=100, message="Ім’я має містити від 2 до 100 символів")
         ]
     )
 
@@ -19,7 +18,7 @@ class RegisterForm(FlaskForm):
         validators=[
             DataRequired(message="Введіть електронну пошту"),
             Email(message="Некоректна електронна пошта"),
-            Length(max=255)
+            Length(max=255, message="Адреса має містити до 255 символів")
         ]
     )
 
@@ -46,7 +45,6 @@ class RegisterForm(FlaskForm):
     submit = SubmitField("Створити акаунт")
 
 
-# Форма входу
 class LoginForm(FlaskForm):
 
     email = StringField(
@@ -54,7 +52,7 @@ class LoginForm(FlaskForm):
         validators=[
             DataRequired(message="Введіть електронну пошту"),
             Email(message="Некоректна електронна пошта"),
-            Length(max=255)
+            Length(max=255, message="Адреса має містити до 255 символів")
         ]
     )
 
@@ -62,19 +60,17 @@ class LoginForm(FlaskForm):
         "Пароль",
         validators=[
             DataRequired(message="Введіть пароль"),
-            Length(max=128)
+            Length(max=128, message="Пароль має містити до 128 символів")
         ]
     )
 
     submit = SubmitField("Увійти")
 
 
-# Форма виходу з акаунта
 class LogoutForm(FlaskForm):
 
     submit = SubmitField("Вийти")
 
-# Форма запиту на відновлення пароля
 class ForgotPasswordForm(FlaskForm):
 
     email = StringField(
@@ -82,14 +78,13 @@ class ForgotPasswordForm(FlaskForm):
         validators=[
             DataRequired(message="Введіть електронну пошту"),
             Email(message="Некоректна електронна пошта"),
-            Length(max=255)
+            Length(max=255, message="Адреса має містити до 255 символів")
         ]
     )
 
     submit = SubmitField("Надіслати посилання")
 
 
-# Форма створення нового пароля
 class ResetPasswordForm(FlaskForm):
 
     password = PasswordField(

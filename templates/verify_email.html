@@ -1,27 +1,10 @@
-{% extends "base.html" %}
-
+{% extends "auth_base.html" %}
 {% block title %}Підтвердження пошти{% endblock %}
-
-{% block content %}
-
-<div class="auth-container">
-
-    <h1>Підтверди свою пошту</h1>
-
-    <p>
-        Залишився один крок до завершення реєстрації.
-    </p>
-
-    <form method="POST"
-          action="{{ url_for('auth.verify_email', token=token) }}">
-
-        <input type="hidden" name="csrf_token"
-               value="{{ csrf_token() }}">
-
-        <input type="submit" value="Підтвердити пошту">
-
-    </form>
-
-</div>
-
+{% block heading %}Підтвердьте електронну адресу{% endblock %}
+{% block auth_content %}
+<p class="auth-copy">Натисніть кнопку нижче, щоб завершити підтвердження адреси в Priamui.</p>
+<form method="post" class="auth-form" action="{{ url_for('auth.verify_email', token=token) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button">Підтвердити пошту</button>
+</form>
 {% endblock %}

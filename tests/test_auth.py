@@ -2,6 +2,9 @@ import os
 import re
 import runpy
 import unittest
+from datetime import datetime, timedelta, timezone
+from email import policy
+from email.parser import BytesParser
 from smtplib import SMTPException
 from unittest.mock import patch
 
@@ -14,7 +17,7 @@ with patch.dict(os.environ, {"SECRET_KEY": "unittest-only-key"}, clear=True):
         from app import app
         from forms import LoginForm, RegisterForm
         from models import User
-        from services import login_attempts, token_service
+        from services import email_service, login_attempts, token_service
 
 
 EMAIL = "traveler@example.com"
@@ -171,6 +174,72 @@ class AuthTests(unittest.TestCase):
                         response = self.client.post("/resend-verification", data={"csrf_token": csrf.group(1)})
                         self.assertTrue(response.location.endswith("/verification-required"))
         send.assert_called_once()
+
+    def test_guest_verification_shows_one_success_message(self):
+        self.user.is_verified = False
+        token = token_service.generate_verification_token(self.user)
+        with patch("routes.auth.get_user_by_id", return_value=self.user):
+            with patch("routes.auth.verify_user_email", return_value=True):
+                response = self.post(f"/verify-email/{token}")
+
+        self.assertEqual(response.location, "/login")
+        with self.client.session_transaction() as session:
+            self.assertEqual(session.get("_flashes"), [
+                ("success", "Пошту підтверджено! Тепер можете увійти у свій акаунт"),
+            ])
+
+    def test_account_emails_include_escaped_html_plain_text_and_inline_logo(self):
+        self.user.name = "<b>Тест & перевірка</b>"
+        for send_email, token_function, path, button, expiry in (
+            (email_service.send_verification_email, "generate_verification_token",
+             "verify-email", "Підтвердити пошту", "24 годин"),
+            (email_service.send_password_reset_email, "generate_reset_token",
+             "reset-password", "Відновити пароль", "30 хвилин"),
+        ):
+            with self.subTest(path=path), app.app_context():
+                with patch.object(email_service.Config, "APP_URL", "https://example.com"):
+                    with patch.object(email_service, token_function, return_value="sample-token"):
+                        with patch.object(email_service, "send_message") as send:
+                            send_email(self.user)
+
+                send.assert_called_once()
+                message = send.call_args.args[0]
+                message.sender = "priamui@example.com"
+                wire = BytesParser(policy=policy.default).parsebytes(message.as_bytes())
+                plain = wire.get_body(("plain",)).get_content()
+                html = wire.get_body(("html",)).get_content()
+                logo = next(part for part in wire.walk() if part.get_content_type() == "image/png")
+                url = f"https://example.com/{path}/sample-token"
+
+                self.assertIn(url, plain)
+                self.assertEqual(html.count(f'href="{url}"'), 2)
+                self.assertIn(button, html)
+                self.assertIn(expiry, plain)
+                self.assertIn(expiry, html)
+                self.assertIn("&lt;b&gt;Тест &amp; перевірка&lt;/b&gt;", html)
+                self.assertNotIn(self.user.name, html)
+                self.assertIn(f'src="cid:{logo["Content-ID"][1:-1]}"', html)
+                self.assertEqual(logo.get_content_disposition(), "inline")
+                self.assertTrue(logo.get_payload(decode=True).startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_verification_countdown_uses_remaining_server_cooldown(self):
+        self.user.is_verified = False
+        self.sign_in_session()
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with patch("app.get_user_by_id", return_value=self.user):
+            with patch("routes.auth.datetime") as clock:
+                clock.now.return_value = now
+                for sent_at, remaining in (
+                    (None, 0),
+                    (now, 60),
+                    (now - timedelta(seconds=25), 35),
+                    (now - timedelta(seconds=61), 0),
+                ):
+                    with self.subTest(sent_at=sent_at):
+                        self.user.verification_sent_at = sent_at
+                        response = self.client.get("/verification-required")
+                        self.assertEqual(response.status_code, 200)
+                        self.assertIn(f'data-resend-seconds="{remaining}"', response.get_data(as_text=True))
 
     def test_login_rate_limit_and_expiration(self):
         with patch("services.login_attempts.monotonic", return_value=1000) as clock:

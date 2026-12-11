@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block body_class %}auth-page{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<section class="auth-container" aria-labelledby="auth-title">
+    <img class="brand-logo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="Priamui">
+    <h1 id="auth-title">{% block heading %}{% endblock %}</h1>
+    {% include "_messages.html" %}
+    {% block auth_content %}{% endblock %}
+</section>
+{% endblock %}

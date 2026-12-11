@@ -1,0 +1,44 @@
+{% macro field_input(field, autocomplete, input_type=none, password=false, strength=false) %}
+    {% set errors_id = field.id ~ '-errors' %}
+    {% set hint_id = field.id ~ '-hint' %}
+    {% set descriptions = ([errors_id] if field.errors else []) + ([hint_id] if strength else []) %}
+    {% set attributes = {'autocomplete': autocomplete} %}
+    {% if input_type %}
+        {% set _ = attributes.update({'type': input_type}) %}
+    {% endif %}
+    {% if descriptions %}
+        {% set _ = attributes.update({'aria-describedby': descriptions | join(' ')}) %}
+    {% endif %}
+    {% if field.errors %}
+        {% set _ = attributes.update({'aria-invalid': 'true'}) %}
+    {% endif %}
+    <div class="form-group">
+        {{ field.label }}
+        {% if password %}
+            <div class="password-field">
+                {{ field(**attributes) }}
+                <button type="button" class="password-toggle" data-password-toggle aria-controls="{{ field.id }}"
+                        aria-label="Показати пароль" hidden>
+                    <span class="eye-icon" aria-hidden="true" data-show-icon></span>
+                    <span class="eye-icon" aria-hidden="true" data-hide-icon hidden></span>
+                </button>
+            </div>
+        {% else %}
+            {{ field(**attributes) }}
+        {% endif %}
+        {% if strength %}
+            <p class="hint" id="{{ hint_id }}">Від 8 до 128 символів. Довгу фразу легше запам’ятати.</p>
+            <div class="password-strength" data-password-strength="{{ field.id }}" hidden>
+                <meter min="0" max="3" value="0" aria-label="Надійність пароля"></meter>
+                <span class="hint" role="status"></span>
+            </div>
+        {% endif %}
+        {% if field.errors %}
+            <ul class="field-errors" id="{{ errors_id }}">
+                {% for error in field.errors %}
+                    <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </div>
+{% endmacro %}

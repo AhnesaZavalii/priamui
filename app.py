@@ -1,6 +1,6 @@
 from flask import Flask, render_template, redirect, url_for
 from flask_login import LoginManager, login_required, current_user
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from psycopg import Error as DatabaseError
 from extensions import mail
 from config import Config
@@ -11,7 +11,6 @@ import hmac
 from services.token_service import password_fingerprint
 
 
-# Створення вебзастосунку
 app = Flask(__name__)
 app.config.from_object(Config)
 if not app.secret_key or not app.secret_key.strip():
@@ -24,11 +23,14 @@ def handle_database_error(error):
     app.logger.error("Database operation failed (%s)", type(error).__name__)
     return "Сервіс тимчасово недоступний. Спробуйте пізніше.", 503
 
-# Захист від CSRF-атак
 csrf = CSRFProtect(app)
 
 
-# Налаштування авторизації
+@app.errorhandler(CSRFError)
+def handle_csrf_error(error):
+    return "Оновіть сторінку та спробуйте ще раз.", 400
+
+
 login_manager = LoginManager()
 login_manager.init_app(app)
 
@@ -37,7 +39,7 @@ login_manager.login_message = "Спочатку увійдіть у свій а�
 login_manager.login_message_category = "info"
 
 
-# Завантаження користувача з бази даних
+# Зміна пароля робить відбиток у старих сесіях недійсним.
 @login_manager.user_loader
 def load_user(session_id):
 
@@ -65,16 +67,13 @@ def load_user(session_id):
         return None
 
 
-# Підключення модуля авторизації
 app.register_blueprint(auth)
 
 
-# Головна сторінка
 @app.route("/")
 @login_required
 def index():
 
-    # Перевіряємо, чи підтверджена пошта
     if not current_user.is_verified:
         return redirect(url_for("auth.verification_required"))
 
@@ -84,6 +83,5 @@ def index():
     )
 
 
-# Запуск вебзастосунку
 if __name__ == "__main__":
     app.run(debug=app.debug)

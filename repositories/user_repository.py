@@ -2,7 +2,9 @@ from db import get_connection
 from models import User
 
 
-# Створення нового користувача
+VERIFICATION_COOLDOWN_SECONDS = 60
+
+
 def create_user(name, email, password_hash):
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -18,7 +20,6 @@ def create_user(name, email, password_hash):
             return User(**row)
 
 
-# Пошук користувача за електронною поштою
 def get_user_by_email(email):
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -37,13 +38,12 @@ def get_user_by_email(email):
             return None
 
 
-# Пошук користувача за ID
 def get_user_by_id(user_id):
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute("""
                 SELECT id, name, email, password_hash,
-                       is_verified, verified_at
+                       is_verified, verified_at, verification_sent_at
                 FROM users
                 WHERE id = %s;
             """, (user_id,))
@@ -56,7 +56,6 @@ def get_user_by_id(user_id):
             return None
 
 
-# Підтвердження електронної пошти
 def verify_user_email(user_id, email):
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -71,7 +70,7 @@ def verify_user_email(user_id, email):
 
             return cursor.rowcount > 0
 
-# Перевірка та резервування спроби надсилання листа
+# Один UPDATE перевіряє інтервал і резервує надсилання.
 def reserve_verification_email(user_id):
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -83,13 +82,12 @@ def reserve_verification_email(user_id):
                   AND (
                       verification_sent_at IS NULL
                       OR verification_sent_at <=
-                          CURRENT_TIMESTAMP - INTERVAL '60 seconds'
+                          CURRENT_TIMESTAMP - make_interval(secs => %s)
                   );
-            """, (user_id,))
+            """, (user_id, VERIFICATION_COOLDOWN_SECONDS))
 
             return cursor.rowcount > 0
 
-# Резервування спроби надсилання листа для відновлення пароля
 def reserve_password_reset_email(user_id):
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -107,7 +105,7 @@ def reserve_password_reset_email(user_id):
 
             return cursor.rowcount > 0
 
-# Оновлення пароля користувача
+# Умова зі старим хешем не дає двічі використати токен.
 def update_user_password(
     user_id,
     email,

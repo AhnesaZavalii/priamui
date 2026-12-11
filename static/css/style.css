@@ -1,84 +1,303 @@
-* {
-    box-sizing: border-box;
+@font-face {
+    font-family: Onest;
+    src: url("../fonts/Onest.ttf") format("truetype");
+    font-weight: 100 900;
+    font-display: swap;
 }
+
+:root {
+    --pink: #D77CA8;
+    --gradient-pink: #F5B6D7;
+    --gradient-yellow: #FFE59E;
+    --gradient-violet: #C5AEF5;
+    --page-gradient: linear-gradient(45deg, var(--gradient-yellow) 0%, var(--gradient-pink) 48%, var(--gradient-violet) 100%);
+    --surface: #FFFCFE;
+    --text: #392D42;
+    --accent: #FBE0EB;
+    --border: #E8BBD3;
+    --link: #A64A7B;
+    --muted: #65516E;
+    --error: #90294E;
+    --white: #fff;
+    --radius-panel: 2rem;
+    --radius-control: .875rem;
+    --gap: 1rem;
+    --auth-gap: .75rem;
+    --motion: 160ms ease;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
 
 body {
     margin: 0;
-    font-family: Arial, sans-serif;
-    background-color: #f4f6f5;
-    color: #26332d;
+    min-height: 100vh;
+    background: var(--page-gradient);
+    color: var(--text);
+    font: 400 1rem/1.5 Onest, Arial, sans-serif;
+}
+
+h1, h2, p { margin: 0; }
+h1, h2 { font-weight: 500; line-height: 1.15; }
+h1 { font-size: clamp(2rem, 6vw, 3rem); }
+h2 { font-size: 1.375rem; }
+
+a {
+    color: var(--link);
+    text-underline-offset: .19em;
+    transition: color var(--motion);
+}
+
+a:hover { color: var(--text); }
+
+:focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 3px;
+}
+
+.auth-page main {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: clamp(.75rem, 3vh, 1.75rem) clamp(1rem, 5vw, 3rem);
 }
 
 .auth-container {
-    width: 90%;
-    max-width: 420px;
-    margin: 60px auto;
-    padding: 35px;
-    background-color: white;
-    border-radius: 16px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    width: min(100%, 30rem);
+    padding: clamp(1.125rem, 4vw, 2rem) clamp(1.375rem, 5vw, 2.75rem);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    box-shadow: 0 12px 36px rgb(57 45 66 / 7%);
+    animation: enter 280ms ease-out both;
 }
 
-h1 {
+@keyframes enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.brand-logo {
+    display: block;
+    width: min(100%, 11rem);
+    height: auto;
+}
+
+.auth-container .brand-logo {
+    width: min(100%, 12.65rem);
+    margin: 0 auto .875rem;
+}
+
+.auth-container h1 {
+    font-size: clamp(1.625rem, 5vw, 2rem);
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+.auth-copy, .auth-footer {
+    margin-top: var(--auth-gap);
     text-align: center;
 }
 
+.auth-copy strong { overflow-wrap: anywhere; }
+
+.auth-form {
+    display: grid;
+    gap: var(--auth-gap);
+    margin-top: 1rem;
+}
+
 .form-group {
-    margin-bottom: 18px;
+    display: grid;
+    gap: .375rem;
+    min-width: 0;
 }
 
-label {
-    display: block;
-    margin-bottom: 7px;
-}
+input, button { font: inherit; }
 
-input {
+.form-group input {
     width: 100%;
-    padding: 12px;
-    border: 1px solid #cccccc;
-    border-radius: 8px;
-    font-size: 15px;
+    min-height: 3rem;
+    padding: .65rem .875rem;
+    background: var(--white);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
 }
 
-input[type="submit"] {
-    background-color: #345c48;
-    color: white;
-    border: none;
+.form-group input[aria-invalid="true"] { border-color: var(--error); }
+
+.form-group input:autofill {
+    box-shadow: 0 0 0 1000px var(--white) inset;
+    color: var(--text);
+}
+
+.form-group input:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px var(--white) inset;
+    -webkit-text-fill-color: var(--text);
+    caret-color: var(--text);
+}
+
+.password-field { position: relative; }
+.password-field:has(.password-toggle:not([hidden])) input { padding-inline-end: 3.25rem; }
+.password-field:has(.password-toggle:not([hidden])) input::-ms-reveal { display: none; }
+
+.password-toggle {
+    position: absolute;
+    inset-inline-end: .25rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
     cursor: pointer;
+    transition: background-color var(--motion);
 }
 
-input[type="submit"]:hover {
-    background-color: #274635;
+.password-toggle:hover { background: var(--accent); }
+.eye-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    background-color: var(--text);
+    mask: url("../icons/eye.svg") center / contain no-repeat;
 }
 
-a {
-    color: #345c48;
+.eye-icon[data-hide-icon] { mask-image: url("../icons/eye-off.svg"); }
+
+input[type="submit"], .button {
+    min-height: 3rem;
+    padding: .65rem 1rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: var(--pink);
+    color: var(--text);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--motion), transform var(--motion);
 }
 
-.error {
-    color: #b42318;
-    font-size: 14px;
+input[type="submit"]:hover, .button:hover:not(:disabled) {
+    background: var(--gradient-pink);
+    transform: translateY(-1px);
 }
+
+input[type="submit"].button-secondary {
+    background: var(--accent);
+    border-color: var(--border);
+}
+
+input[type="submit"].button-secondary:hover { background: var(--gradient-pink); }
+
+.button:disabled {
+    background: var(--accent);
+    color: var(--muted);
+    cursor: default;
+}
+
+.form-link { justify-self: end; }
+.form-link, .auth-footer, .hint, .field-errors { font-size: .875rem; }
+.hint { color: var(--muted); }
+.resend-wait { text-align: center; font-variant-numeric: tabular-nums; }
+
+.password-strength {
+    display: grid;
+    gap: .25rem;
+}
+
+.password-strength meter {
+    width: 100%;
+    height: .625rem;
+    accent-color: var(--link);
+}
+
+.password-strength meter::-webkit-meter-bar {
+    background: var(--accent);
+    border: 0;
+}
+
+.password-strength meter::-webkit-meter-optimum-value { background: var(--link); }
+.password-strength meter::-moz-meter-bar { background: var(--link); }
+
+.field-errors { margin: 0; padding-inline-start: 1.25rem; color: var(--error); }
 
 .message {
-    max-width: 420px;
-    margin: 20px auto;
-    padding: 12px;
-    background-color: white;
-    border-radius: 8px;
+    display: flex;
+    align-items: flex-start;
+    gap: .625rem;
+    margin: var(--gap) 0;
+    padding: .75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--accent);
+    overflow-wrap: anywhere;
 }
+
+.message-icon {
+    flex: 0 0 1.125rem;
+    height: 1.125rem;
+    margin-top: .1875rem;
+    background: currentColor;
+    mask: url("../icons/info.svg") center / contain no-repeat;
+}
+
+.message.success { border-color: var(--pink); }
+.message.success .message-icon { mask-image: url("../icons/circle-check.svg"); }
+
+.message.error {
+    border-color: var(--error);
+    color: var(--error);
+}
+
+.message.error .message-icon { mask-image: url("../icons/circle-alert.svg"); }
+.message.info { background: var(--surface); color: var(--muted); }
 
 .main-container {
-    padding: 30px;
+    min-height: 100vh;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: clamp(1rem, 5vw, 3rem);
 }
 
-header {
+.main-header {
     display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap);
     justify-content: space-between;
     align-items: center;
 }
 
-section {
-    margin-top: 120px;
+.main-logo-background {
+    max-width: 100%;
+    padding: .5rem .875rem;
+    border-radius: var(--radius-control);
+    background: var(--surface);
+}
+
+.home-intro {
+    display: grid;
+    gap: var(--gap);
+    margin-block: clamp(2rem, 12vw, 8rem);
     text-align: center;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+    }
 }

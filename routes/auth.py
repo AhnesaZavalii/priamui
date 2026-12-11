@@ -4,9 +4,12 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from psycopg.errors import UniqueViolation
 from psycopg import Error as DatabaseError
 from smtplib import SMTPException
+from datetime import datetime, timezone
+from math import ceil
 
 from forms import RegisterForm, LoginForm, LogoutForm
 from repositories.user_repository import (
+    VERIFICATION_COOLDOWN_SECONDS,
     create_user,
     get_user_by_email,
     verify_user_email,
@@ -39,13 +42,11 @@ auth = Blueprint("auth", __name__)
 _dummy_password_hash = generate_password_hash("")
 
 
-# Безпечне надсилання листа
 def try_send_verification(user):
 
-    # Перевіряємо, чи можна надіслати лист
     if not reserve_verification_email(user.id):
         flash(
-            "Зачекайте 60 секунд перед повторним надсиланням.",
+            "Зачекайте, поки знову можна буде надіслати лист.",
             "error"
         )
         return
@@ -68,7 +69,6 @@ def try_send_verification(user):
             "error"
         )
 
-# Реєстрація
 @auth.route("/register", methods=["GET", "POST"])
 def register():
 
@@ -98,7 +98,6 @@ def register():
 
         login_user(user)
 
-        # Надсилаємо лист після реєстрації
         try_send_verification(user)
 
         return redirect(url_for("auth.verification_required"))
@@ -106,7 +105,6 @@ def register():
     return render_template("register.html", form=form)
 
 
-# Вхід
 @auth.route("/login", methods=["GET", "POST"])
 def login():
 
@@ -132,7 +130,7 @@ def login():
             release_attempt(address, reservation)
             raise
 
-        # Виконуємо перевірку хешу також для невідомої адреси.
+        # Перевіряємо хеш і для невідомої адреси, щоб зменшити різницю в часі відповіді.
         stored_hash = user.password_hash if user else _dummy_password_hash
         password_matches = check_password_hash(stored_hash, password)
         if user and password_matches:
@@ -150,7 +148,6 @@ def login():
     return render_template("login.html", form=form)
 
 
-# Сторінка очікування підтвердження
 @auth.route("/verification-required")
 @login_required
 def verification_required():
@@ -158,13 +155,21 @@ def verification_required():
     if current_user.is_verified:
         return redirect(url_for("index"))
 
+    resend_seconds = 0
+    if current_user.verification_sent_at is not None:
+        elapsed = datetime.now(timezone.utc) - current_user.verification_sent_at
+        resend_seconds = max(0, min(
+            VERIFICATION_COOLDOWN_SECONDS,
+            ceil(VERIFICATION_COOLDOWN_SECONDS - elapsed.total_seconds())
+        ))
+
     return render_template(
         "verification_required.html",
-        logout_form=LogoutForm()
+        logout_form=LogoutForm(),
+        resend_seconds=resend_seconds
     )
 
 
-# Підтвердження пошти
 @auth.route("/verify-email/<token>", methods=["GET", "POST"])
 def verify_email(token):
 
@@ -187,6 +192,10 @@ def verify_email(token):
     if request.method == "POST":
 
         if verify_user_email(user.id, user.email):
+            if not current_user.is_authenticated:
+                flash("Пошту підтверджено! Тепер можете увійти у свій акаунт", "success")
+                return redirect(url_for("auth.login"))
+
             flash(
                 "Електронну пошту успішно підтверджено!",
                 "success"
@@ -199,7 +208,6 @@ def verify_email(token):
     return render_template("verify_email.html", token=token)
 
 
-# Повторне надсилання листа
 @auth.route("/resend-verification", methods=["POST"])
 @login_required
 def resend_verification():
@@ -212,7 +220,6 @@ def resend_verification():
     return redirect(url_for("auth.verification_required"))
 
 
-# Вихід
 @auth.route("/logout", methods=["POST"])
 @login_required
 def logout():
@@ -226,7 +233,6 @@ def logout():
     return redirect(url_for("index"))
 
 
-# Запит на відновлення пароля
 @auth.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
 
@@ -264,11 +270,9 @@ def forgot_password():
         form=form
     )
 
-# Створення нового пароля
 @auth.route("/reset-password/<token>", methods=["GET", "POST"])
 def reset_password(token):
 
-    # Перевіряємо токен
     data = verify_reset_token(token)
 
     if data is None:
@@ -278,7 +282,6 @@ def reset_password(token):
         )
         return redirect(url_for("auth.forgot_password"))
 
-    # Знаходимо користувача в базі даних
     user = get_user_by_id(data["user_id"])
 
     if (
@@ -289,7 +292,7 @@ def reset_password(token):
         flash("Посилання недійсне.", "error")
         return redirect(url_for("auth.forgot_password"))
 
-    # Перевіряємо, чи пароль ще не був змінений
+    # Посилання втрачає чинність після зміни пароля.
     current_fingerprint = password_fingerprint(
         user.password_hash
     )
@@ -308,15 +311,13 @@ def reset_password(token):
 
     if form.validate_on_submit():
 
-        # Завантажуємо поточну сесію, поки старий відбиток пароля ще чинний.
+        # Визначаємо, чи треба завершити поточну сесію, до зміни хешу.
         reset_own_password = current_user.is_authenticated and current_user.id == user.id
 
-        # Створюємо хеш нового пароля
         new_password_hash = generate_password_hash(
             form.password.data
         )
 
-        # Оновлюємо пароль у PostgreSQL
         updated = update_user_password(
             user.id,
             user.email,
@@ -331,7 +332,6 @@ def reset_password(token):
             )
             return redirect(url_for("auth.forgot_password"))
 
-        # Завершуємо поточну сесію цього користувача
         if reset_own_password:
             logout_user()
 

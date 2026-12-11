@@ -1,33 +1,21 @@
 {% extends "base.html" %}
-
 {% block title %}Головна{% endblock %}
-
 {% block content %}
-
 <div class="main-container">
-
-    <header>
-
-        <p>Привіт, {{ current_user.name }}!</p>
-
-        <form method="POST"
-              action="{{ url_for('auth.logout') }}">
-
+    <header class="main-header">
+        <div class="main-logo-background">
+            <img class="brand-logo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="Priamui">
+        </div>
+        <form method="post" action="{{ url_for('auth.logout') }}">
             {{ logout_form.hidden_tag() }}
-            {{ logout_form.submit() }}
-
+            {{ logout_form.submit(class_="button-secondary") }}
         </form>
-
     </header>
-
-    <section>
-
+    {% include "_messages.html" %}
+    <section class="home-intro">
+        <p>Привіт, {{ current_user.name }}!</p>
         <h1>Куди прямуємо?</h1>
-
-        <p>Сплануй свою наступну подорож.</p>
-
+        <p>Сплануйте свою наступну подорож.</p>
     </section>
-
 </div>
-
 {% endblock %}
