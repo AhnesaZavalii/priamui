@@ -63,6 +63,12 @@ alternateNamesV2.zip
 !/database/schema.sql
 !/database/seed.sql
 !/database/verify_schema.sql
+!/database/migrations/001_accommodation_prices_and_links.sql
+!/database/migrations/002_flight_offer_metadata.sql
+!/database/migrations/003_ground_transport_metadata.sql
+!/database/migrations/004_city_international_names.sql
+/.flight-cache/
+/.omio-cache/
 *.dump
 *.backup
 *.bak

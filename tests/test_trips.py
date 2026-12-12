@@ -58,7 +58,7 @@ class GeonamesParsingTests(unittest.TestCase):
             country_rows, city_rows, stats = prepare_data(countries, cities, names)
 
         self.assertEqual(country_rows, [("UA", "Україна")])
-        self.assertEqual(city_rows, [("UA", "Тест", 40, 20), ("UA", "Test", 41, 20)])
+        self.assertEqual(city_rows, [("UA", "Тест", 40, 20, "Test", 1), ("UA", "Test", 41, 20, "Translated", 2)])
         self.assertEqual(stats, {
             "duplicate_countries": 1, "skipped_countries": 1,
             "duplicate_cities": 1, "skipped_cities": 4,
@@ -146,10 +146,10 @@ class PlannerDatabaseTests(unittest.TestCase):
 
         cls.countries = [("UA", "Україна"), ("PL", "Польща")]
         cls.cities = [
-            ("UA", "Тестове місто", 49.0, 31.0),
-            ("UA", "Тестове місто", 49.1, 31.0),
-            ("UA", "Тестове місто", 49.1, 31.0),
-            ("PL", "Тестове місто", 52.0, 21.0),
+            ("UA", "Тестове місто", 49.0, 31.0, "Test City", 1),
+            ("UA", "Тестове місто", 49.1, 31.0, "Test City", 2),
+            ("UA", "Тестове місто", 49.1, 31.0, "Test City", 3),
+            ("PL", "Тестове місто", 52.0, 21.0, "Test City", 4),
         ]
         cls.first_import = import_locations(DSN, cls.countries, cls.cities)
 

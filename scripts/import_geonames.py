@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import shutil
 from tempfile import NamedTemporaryFile
+from typing import NamedTuple
+from unicodedata import name as unicode_name
 from urllib.request import urlopen
 from zipfile import BadZipFile, ZipFile
 
@@ -17,6 +19,14 @@ SOURCE_URL = "https://download.geonames.org/export/dump/"
 COUNTRIES = "countryInfo.txt"
 CITIES = "cities1000.zip"
 ALTERNATE_NAMES = "alternateNamesV2.zip"
+
+
+class GeoCity(NamedTuple):
+    code: str
+    name: str
+    ascii_name: str
+    latitude: float
+    longitude: float
 
 
 def get_file(directory, filename, offline):
@@ -76,53 +86,71 @@ def read_cities(path, countries, stats):
         except (IndexError, ValueError):
             stats["skipped_cities"] += 1
             continue
-        if (len(columns) != 19 or not re.fullmatch(r"[1-9][0-9]*", geoname_id)
-                or columns[6] != "P" or code not in countries or not valid_name(name, 150)
+        if (len(columns) != 19 or not re.fullmatch(r"[1-9][0-9]{0,18}", geoname_id)
+                or int(geoname_id) > 2**63 - 1 or columns[6] != "P"
+                or not re.fullmatch(r"[A-Z]{2}", code) or (countries is not None and code not in countries)
+                or not valid_name(name, 150)
                 or not (-90 <= latitude <= 90 and -180 <= longitude <= 180)):
             stats["skipped_cities"] += 1
             continue
         if geoname_id in cities:
             stats["duplicate_cities"] += 1
             continue
-        cities[geoname_id] = (code, name, latitude, longitude)
+        cities[geoname_id] = GeoCity(code, name, columns[2].strip(), latitude, longitude)
     return cities
 
 
-def read_ukrainian_names(path, limits):
-    names = {}
+def read_alternate_names(path, limits, *, capture_aliases=False):
+    names = {"uk": {}, "en": {}}
+    aliases = {}
     for columns in read_zip_rows(path, "alternateNamesV2.txt"):
-        if len(columns) < 10 or columns[2] != "uk" or columns[1] not in limits:
+        if len(columns) < 10 or columns[2] not in names or columns[1] not in limits:
             continue
-        alternate_id, geoname_id = columns[:2]
+        alternate_id, geoname_id, language = columns[:3]
         name = columns[3].strip()
         if (any(columns[5:10]) or not valid_name(name, limits[geoname_id])
                 or not re.fullmatch(r"[1-9][0-9]*", alternate_id)):
             continue
         priority = (columns[4] != "1", int(alternate_id))
-        if geoname_id not in names or priority < names[geoname_id][0]:
-            names[geoname_id] = (priority, name)
-    return {geoname_id: value[1] for geoname_id, value in names.items()}
+        localized = names[language]
+        if geoname_id not in localized or priority < localized[geoname_id][0]:
+            localized[geoname_id] = (priority, name)
+        if capture_aliases:
+            aliases.setdefault(geoname_id, set()).add(name)
+    return {language: {key: item[1] for key, item in records.items()}
+            for language, records in names.items()}, aliases
 
 
-def prepare_data(country_file, city_file, alternate_file=None):
+def international_name(city, english):
+    if english:
+        return english
+    if (city.ascii_name.isascii() and valid_name(city.ascii_name, 150)
+            and any(char.isalpha() and not unicode_name(char, "").startswith("LATIN ") for char in city.name)):
+        return city.ascii_name
+    return city.name
+
+
+def prepare_data(country_file, city_file, alternate_file=None, *, ukrainian=True):
     stats = Counter()
     countries = read_countries(country_file, stats)
     cities = read_cities(city_file, countries, stats)
     if not countries or not cities:
         raise ValueError("Довідник країн або міст порожній після перевірки.")
 
-    names = {}
+    names = {"uk": {}, "en": {}}
     if alternate_file:
         limits = {geoname_id: 150 for geoname_id in cities}
         limits.update({geoname_id: 100 for _, geoname_id in countries.values()})
-        names = read_ukrainian_names(alternate_file, limits)
+        names, _ = read_alternate_names(alternate_file, limits)
+    local_names = names["uk"] if ukrainian else {}
 
     country_rows = [
-        (code, names.get(geoname_id, name)) for code, (name, geoname_id) in countries.items()
+        (code, local_names.get(geoname_id, name)) for code, (name, geoname_id) in countries.items()
     ]
     city_rows = [
-        (code, names.get(geoname_id, name), latitude, longitude)
-        for geoname_id, (code, name, latitude, longitude) in cities.items()
+        (city.code, local_names.get(geoname_id, city.name), city.latitude, city.longitude,
+         international_name(city, names["en"].get(geoname_id)), int(geoname_id))
+        for geoname_id, city in cities.items()
     ]
     return country_rows, city_rows, stats
 
@@ -135,10 +163,11 @@ def import_locations(dsn, countries, cities):
         cursor.execute("LOCK TABLE public.countries, public.cities IN SHARE ROW EXCLUSIVE MODE")
         cursor.execute("""
             CREATE TEMP TABLE geonames_cities (
-                code varchar(2), name varchar(150), latitude double precision, longitude double precision
+                code varchar(2), name varchar(150), latitude double precision, longitude double precision,
+                international_name varchar(150), geonames_id bigint
             ) ON COMMIT DROP
         """)
-        with cursor.copy("COPY geonames_cities (code, name, latitude, longitude) FROM STDIN") as copy:
+        with cursor.copy("COPY geonames_cities FROM STDIN") as copy:
             for city in cities:
                 copy.write_row(city)
 
@@ -148,25 +177,29 @@ def import_locations(dsn, countries, cities):
         """, countries)
         new_countries = cursor.rowcount
 
-        # Порівнюємо кількість рядків для кожної комбінації назви й координат.
-        # Якщо різні GeoNames ID мають однакову комбінацію, зберігаємо їхню кратність.
+        # Спочатку звіряємо стабільні ID. Для старих рядків без ID зберігаємо попередній облік кратності.
         cursor.execute("""
             WITH incoming AS (
-                SELECT countries.id AS country_id, staged.name, staged.latitude, staged.longitude,
-                       COUNT(*) AS amount
+                SELECT countries.id AS country_id, staged.*,
+                       row_number() OVER (
+                           PARTITION BY countries.id, staged.name, staged.latitude, staged.longitude
+                           ORDER BY staged.geonames_id
+                       ) AS position
                 FROM geonames_cities AS staged
                 JOIN public.countries ON countries.code = staged.code
-                GROUP BY countries.id, staged.name, staged.latitude, staged.longitude
+                WHERE NOT EXISTS (SELECT 1 FROM public.cities WHERE geonames_id = staged.geonames_id)
             ), existing AS (
                 SELECT country_id, name, latitude, longitude, COUNT(*) AS amount
                 FROM public.cities
+                WHERE geonames_id IS NULL
                 GROUP BY country_id, name, latitude, longitude
             )
-            INSERT INTO public.cities (country_id, name, latitude, longitude)
-            SELECT incoming.country_id, incoming.name, incoming.latitude, incoming.longitude
+            INSERT INTO public.cities (country_id, name, latitude, longitude, international_name, geonames_id)
+            SELECT incoming.country_id, incoming.name, incoming.latitude, incoming.longitude,
+                   incoming.international_name, incoming.geonames_id
             FROM incoming
             LEFT JOIN existing USING (country_id, name, latitude, longitude)
-            CROSS JOIN LATERAL generate_series(1, incoming.amount - COALESCE(existing.amount, 0))
+            WHERE incoming.position > COALESCE(existing.amount, 0)
         """)
         new_cities = cursor.rowcount
 
@@ -187,10 +220,13 @@ def main():
         parser.error("Для запису задайте PRIAMUI_IMPORT_DSN. Налаштування застосунку не читаються.")
 
     try:
+        alternate = (get_file(args.data_dir, ALTERNATE_NAMES, args.offline)
+                     if args.ukrainian or not args.offline or (args.data_dir / ALTERNATE_NAMES).is_file() else None)
         countries, cities, stats = prepare_data(
             get_file(args.data_dir, COUNTRIES, args.offline),
             get_file(args.data_dir, CITIES, args.offline),
-            get_file(args.data_dir, ALTERNATE_NAMES, args.offline) if args.ukrainian else None,
+            alternate,
+            ukrainian=args.ukrainian,
         )
     except (OSError, ValueError, KeyError, BadZipFile) as error:
         parser.exit(1, f"Не вдалося підготувати GeoNames ({type(error).__name__}). "

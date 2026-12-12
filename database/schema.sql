@@ -27,7 +27,11 @@ CREATE TABLE public.cities (
     country_id integer NOT NULL,
     name character varying(150) NOT NULL,
     latitude double precision,
-    longitude double precision
+    longitude double precision,
+    international_name character varying(150),
+    geonames_id bigint,
+    CONSTRAINT cities_geonames_id_positive CHECK (geonames_id > 0),
+    CONSTRAINT cities_geonames_id_key UNIQUE (geonames_id)
 );
 
 CREATE TABLE public.categories (
@@ -151,11 +155,23 @@ CREATE TABLE public.accommodation_offers (
     provider character varying(100),
     is_selected boolean DEFAULT false NOT NULL,
     fetched_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    price_per_night_tax_status text,
+    total_price_tax_status text,
+    website_url text,
+    property_url text,
     CONSTRAINT accommodation_offers_check CHECK ((check_out > check_in)),
     CONSTRAINT accommodation_offers_price_per_night_check CHECK ((price_per_night >= (0)::numeric)),
     CONSTRAINT accommodation_offers_rating_check CHECK (((rating >= (0)::numeric) AND (rating <= (5)::numeric))),
     CONSTRAINT accommodation_offers_reviews_count_check CHECK ((reviews_count >= 0)),
-    CONSTRAINT accommodation_offers_total_price_check CHECK ((total_price >= (0)::numeric))
+    CONSTRAINT accommodation_offers_total_price_check CHECK ((total_price >= (0)::numeric)),
+    CONSTRAINT accommodation_nightly_tax_status_check CHECK (
+        (price_per_night IS NULL) = (price_per_night_tax_status IS NULL)
+        AND (price_per_night_tax_status IS NULL OR price_per_night_tax_status IN ('after_tax', 'before_tax', 'unspecified'))
+    ),
+    CONSTRAINT accommodation_total_tax_status_check CHECK (
+        (total_price IS NULL) = (total_price_tax_status IS NULL)
+        AND (total_price_tax_status IS NULL OR total_price_tax_status IN ('after_tax', 'before_tax', 'unspecified'))
+    )
 );
 
 CREATE TABLE public.transport_offers (
@@ -183,10 +199,17 @@ CREATE TABLE public.transport_offers (
     source character varying(100) NOT NULL,
     is_selected boolean DEFAULT false NOT NULL,
     fetched_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    price_basis text,
+    search_url text,
+    provider_details jsonb,
     CONSTRAINT transport_offers_check CHECK ((arrival_time > departure_time)),
     CONSTRAINT transport_offers_direction_check CHECK (((direction)::text = ANY ((ARRAY['outbound'::character varying, 'return'::character varying])::text[]))),
     CONSTRAINT transport_offers_duration_minutes_check CHECK ((duration_minutes > 0)),
     CONSTRAINT transport_offers_price_check CHECK ((price >= (0)::numeric)),
+    CONSTRAINT transport_offers_price_basis_check CHECK (
+        price_basis IS NULL OR (price IS NOT NULL AND price_basis IN ('unknown', 'per_passenger', 'group'))
+    ),
+    CONSTRAINT transport_offers_provider_details_check CHECK (jsonb_typeof(provider_details) = 'object'),
     CONSTRAINT transport_offers_stops_check CHECK ((stops >= 0)),
     CONSTRAINT transport_offers_tickets_left_check CHECK ((tickets_left >= 0)),
     CONSTRAINT transport_offers_transport_type_check CHECK (((transport_type)::text = ANY ((ARRAY['flight'::character varying, 'bus'::character varying, 'train'::character varying])::text[])))
@@ -212,6 +235,8 @@ CREATE TABLE public.transport_segments (
     duration_minutes integer,
     operator character varying(255),
     service_number character varying(100),
+    operator_logo text,
+    travel_class character varying(100),
     CONSTRAINT transport_segments_check CHECK ((arrival_time > departure_time)),
     CONSTRAINT transport_segments_duration_minutes_check CHECK ((duration_minutes > 0)),
     CONSTRAINT transport_segments_segment_order_check CHECK ((segment_order > 0)),
