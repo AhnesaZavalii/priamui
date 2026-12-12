@@ -1,0 +1,58 @@
+:root {
+    --motion-duration: 260ms;
+    --motion-ease: cubic-bezier(.2, .65, .35, 1);
+    --motion-ui: var(--motion-duration) var(--motion-ease);
+}
+
+@keyframes priamui-appear {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes priamui-dismiss {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(5px); }
+}
+
+.motion-page,
+.motion-step:not([hidden]),
+.motion-popup:not([hidden]),
+.motion-message:not([hidden]),
+.planner-messages .message,
+.motion-reveal:not([hidden]) {
+    animation: priamui-appear var(--motion-ui);
+}
+
+details:not([open]) > .motion-popup { animation: none; }
+.motion-popup.motion-dismiss:not([hidden]) {
+    animation: priamui-dismiss var(--motion-ui) both;
+    pointer-events: none;
+}
+
+@keyframes priamui-clip {
+    from { overflow: clip; }
+    to { overflow: clip; }
+}
+
+@supports (interpolate-size: allow-keywords) {
+    .motion-reveal {
+        interpolate-size: allow-keywords;
+        height: auto;
+        transition: height var(--motion-ui), opacity var(--motion-ui);
+    }
+
+    .motion-reveal:not([hidden]) { animation: priamui-clip var(--motion-ui); }
+    .motion-reveal[hidden] { height: 0; opacity: 0; }
+
+    @starting-style {
+        .motion-reveal:not([hidden]) { height: 0; opacity: 0; }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root { --motion-duration: 0ms; }
+    .motion-page, .motion-step, .motion-popup, .motion-message, .motion-reveal {
+        animation: none !important;
+        transition: none !important;
+    }
+}

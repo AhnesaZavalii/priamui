@@ -1,21 +1,134 @@
 {% extends "base.html" %}
-{% block title %}Головна{% endblock %}
+{% from "trips/_components.html" import icon, location, counter, toggle, error %}
+{% block title %}Планування подорожі{% endblock %}
+{% block body_class %}planner-page{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
+<noscript>
+    <style>
+        #trip-form > [data-step][hidden] { display: block !important; }
+        #trip-form .planner-actions { display: none; }
+    </style>
+</noscript>
+{% endblock %}
 {% block content %}
-<div class="main-container">
-    <header class="main-header">
-        <div class="main-logo-background">
-            <img class="brand-logo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="Priamui">
-        </div>
-        <form method="post" action="{{ url_for('auth.logout') }}">
-            {{ logout_form.hidden_tag() }}
-            {{ logout_form.submit(class_="button-secondary") }}
-        </form>
-    </header>
-    {% include "_messages.html" %}
-    <section class="home-intro">
-        <p>Привіт, {{ current_user.name }}!</p>
-        <h1>Куди прямуємо?</h1>
-        <p>Сплануйте свою наступну подорож.</p>
-    </section>
+<div class="planner-shell motion-page">
+    {% include "trips/_header.html" %}
+    <div class="planner-messages">{% include "_messages.html" %}</div>
+    <div class="planner-hero">
+        <h1>{{ ("Куди прямуємо?", "Куди цього разу?", "Може, кудись новеньке?",
+                "Готові до нових пригод?", "Яке місто наступне?") | random }}</h1>
+    </div>
+
+    <form class="planner-card" id="trip-form" method="post" action="{{ url_for('trips.new_trip') }}"
+          data-metadata="{{ url_for('trips.new_trip') }}" data-max-travelers="{{ max_travelers }}"
+          data-max-days="{{ max_days }}" data-today="{{ today }}" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <ol class="planner-steps" aria-label="Кроки планування">
+            {% for label, glyph in (('Напрямок', 'map-pin'), ('Хто їде?', 'users'), ('Деталі', 'sliders-horizontal')) %}
+                <li {% if loop.first %}aria-current="step"{% endif %}>
+                    <span class="step-icon">{{ icon(glyph) }}</span>
+                    <span><span class="step-number">0{{ loop.index }}</span> {{ label }}</span>
+                </li>
+            {% endfor %}
+        </ol>
+        <div class="planner-progress" aria-hidden="true"><span></span></div>
+        <p class="planner-error feedback motion-message" data-feedback role="alert" tabindex="-1" hidden></p>
+        <noscript><p class="planner-error">Увімкніть JavaScript, щоб скористатися планувальником.</p></noscript>
+
+        <section data-step aria-labelledby="direction-heading">
+            <h2 id="direction-heading" tabindex="-1">Оберіть напрямок</h2>
+            <div class="planner-grid">
+                {{ location('country_id', 'Країна', 'Знайти країну', url_for('trips.countries')) }}
+                {{ location('city_id', 'Місто', 'Знайти місто', url_for('trips.cities'), 'country_id') }}
+                {% include "trips/_calendar.html" %}
+            </div>
+            <p class="date-total" role="status">{{ icon('calendar-days') }} <span data-duration>Оберіть дати подорожі</span></p>
+            <div class="planner-actions"><button class="planner-button primary" type="button" data-next>Далі {{ icon('arrow-right') }}</button></div>
+        </section>
+
+        <section data-step aria-labelledby="travelers-heading" hidden>
+            <h2 id="travelers-heading" tabindex="-1">Хто їде?</h2>
+            <div class="travelers">
+                {{ counter('adults', 'Дорослі', 1) }}
+                {{ counter('children', 'Діти', 0) }}
+            </div>
+            <fieldset class="motion-reveal" data-child-fields hidden>
+                <legend>Вік дітей на момент подорожі</legend>
+                <div class="planner-grid child-grid" data-ages></div>
+                {{ error('child_ages') }}
+            </fieldset>
+            {{ toggle('has_pets', 'Подорожуємо з домашніми тваринами', 'cat') }}
+            <div class="planner-actions">
+                <button class="planner-button secondary" type="button" data-back>{{ icon('arrow-left') }} Назад</button>
+                <button class="planner-button primary" type="button" data-next>Далі {{ icon('arrow-right') }}</button>
+            </div>
+        </section>
+
+        <section data-step aria-labelledby="details-heading" hidden>
+            <h2 id="details-heading" tabindex="-1">Залишилося кілька деталей.</h2>
+            <div class="planner-grid budget-grid">
+                <div class="planner-field">
+                    <label for="budget">Загальний бюджет</label>
+                    <input id="budget" name="budget" type="text" inputmode="decimal" maxlength="13" required
+                           aria-describedby="budget_hint budget_error" placeholder="Наприклад, 15000">
+                    <small id="budget_hint">На всіх мандрівників</small>
+                    {{ error('budget') }}
+                </div>
+                {% include "trips/_currency.html" %}
+            </div>
+            <div class="planner-choices">
+                <div>
+                    {{ toggle('need_accommodation', 'Пошук житла', 'bed-double') }}
+                    <p id="need_accommodation_hint" class="planner-hint" hidden>Для одноденної подорожі немає ночівлі, тому пошук житла недоступний.</p>
+                    {{ error('need_accommodation') }}
+                    <fieldset class="motion-reveal" data-accommodation hidden disabled>
+                        <div class="planner-field">
+                            <label for="rooms_count">Кількість кімнат</label>
+                            <input id="rooms_count" name="rooms_count" type="number" min="1" max="2147483647"
+                                   step="1" value="1" required aria-describedby="rooms_count_error">
+                            {{ error('rooms_count') }}
+                        </div>
+                    </fieldset>
+                </div>
+
+                <div>
+                    {{ toggle('need_transport', 'Пошук транспорту', 'train-front') }}
+                    {{ error('need_transport') }}
+                    <fieldset class="motion-reveal" data-transport hidden disabled>
+                        <legend>Види транспорту</legend>
+                        <div class="option-grid transport-grid">
+                            {% for value, label, glyph in (('flight', 'Літак', 'plane'), ('train', 'Потяг', 'train-front'), ('bus', 'Автобус', 'bus')) %}
+                                <label class="planner-option">
+                                    <input name="transport_types" type="checkbox" value="{{ value }}"
+                                           aria-describedby="transport_types_error">
+                                    {{ icon(glyph) }}<strong>{{ label }}</strong>
+                                </label>
+                            {% endfor %}
+                        </div>
+                        {{ error('transport_types') }}
+                        <div class="planner-grid">
+                            {{ location('departure_country_id', 'Країна відправлення', 'Знайти країну', url_for('trips.countries')) }}
+                            {{ location('departure_city_id', 'Місто відправлення', 'Знайти місто', url_for('trips.cities'), 'departure_country_id') }}
+                        </div>
+                    </fieldset>
+                </div>
+            </div>
+            <fieldset class="interest-group">
+                <legend>Що вас цікавить? <span>Необов’язково</span></legend>
+                <p class="planner-hint" data-interests-status role="status">Завантажуємо інтереси…</p>
+                <button type="button" class="planner-button secondary" data-interests-retry hidden>Спробувати ще раз</button>
+                <div class="option-grid interest-grid" data-interests
+                     data-icon-template="{{ url_for('static', filename='icons/ICON.svg') }}"></div>
+                {{ error('category_ids') }}
+            </fieldset>
+            <div class="planner-actions">
+                <button class="planner-button secondary" type="button" data-back>{{ icon('arrow-left') }} Назад</button>
+                <button class="planner-button primary" type="submit" data-submit>Спланувати подорож {{ icon('arrow-right') }}</button>
+            </div>
+        </section>
+    </form>
 </div>
 {% endblock %}

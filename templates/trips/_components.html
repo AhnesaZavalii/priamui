@@ -1,0 +1,56 @@
+{% macro icon(name, extra_class='') %}
+<span class="planner-icon {{ extra_class }}" aria-hidden="true"
+      style="--icon: url('{{ url_for('static', filename='icons/' ~ name ~ '.svg') }}')"></span>
+{% endmacro %}
+
+{% macro location(name, label, placeholder, endpoint, country='') %}
+<div class="planner-field location-field" data-location data-endpoint="{{ endpoint }}" data-country="{{ country }}">
+    <label for="{{ name }}_search">{{ label }}</label>
+    <div class="location-input">
+        <input id="{{ name }}_search" type="text" role="combobox" aria-autocomplete="list" aria-required="true"
+               aria-expanded="false" aria-controls="{{ name }}_options"
+               aria-describedby="{{ name }}_status {{ name }}_error"
+               autocomplete="off" maxlength="100" placeholder="{{ 'Спочатку виберіть країну' if country else placeholder }}"
+               data-search-placeholder="{{ placeholder }}"
+               {% if country %}disabled{% endif %}>
+        {{ icon('chevron-down') }}
+    </div>
+    <input type="hidden" name="{{ name }}">
+    <div class="location-popup motion-popup" hidden>
+        <ul id="{{ name }}_options" role="listbox" aria-label="{{ label }}"></ul>
+        <p id="{{ name }}_status" class="location-status" role="status"></p>
+    </div>
+    {{ error(name) }}
+</div>
+{% endmacro %}
+
+{% macro error(name) %}
+<p id="{{ name }}_error" class="planner-error" data-error="{{ name }}" hidden></p>
+{% endmacro %}
+
+{% macro quantity(value, one, few, many) -%}
+{{ value }} {{ one if value % 10 == 1 and value % 100 != 11
+               else few if 2 <= value % 10 <= 4 and not 12 <= value % 100 <= 14 else many }}
+{%- endmacro %}
+
+{% macro counter(name, label, value) %}
+<div class="counter-line">
+    <label for="{{ name }}">{{ label }}</label>
+    <div class="planner-counter">
+        <button type="button" data-count="-1" aria-label="{{ 'Менше дорослих' if name == 'adults' else 'Менше дітей' }}">{{ icon('minus') }}</button>
+        <input type="number" name="{{ name }}" id="{{ name }}" value="{{ value }}" min="{{ value }}"
+               max="20" step="1" inputmode="numeric" required aria-describedby="{{ name }}_error">
+        <button type="button" data-count="1" aria-label="{{ 'Більше дорослих' if name == 'adults' else 'Більше дітей' }}">{{ icon('plus') }}</button>
+    </div>
+    {{ error(name) }}
+</div>
+{% endmacro %}
+
+{% macro toggle(name, label, glyph) %}
+<label class="planner-toggle">
+    {{ icon(glyph, 'toggle-icon') }}
+    <strong>{{ label }}</strong>
+    <input type="checkbox" role="switch" name="{{ name }}" value="y">
+    <span class="switch-track" aria-hidden="true"></span>
+</label>
+{% endmacro %}

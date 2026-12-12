@@ -1,0 +1,39 @@
+{% from "trips/_components.html" import icon, error %}
+{% set currency_labels = {
+    'UAH': ('₴', 'Українська гривня'),
+    'EUR': ('€', 'Євро'),
+    'USD': ('$', 'Долар США'),
+    'GBP': ('£', 'Фунт стерлінгів'),
+    'PLN': ('zł', 'Польський злотий'),
+    'CZK': ('Kč', 'Чеська крона'),
+    'CHF': ('', 'Швейцарський франк')
+} %}
+<div class="planner-field currency-field" data-currency>
+    <label id="currency_label" for="currency">Валюта</label>
+    <select id="currency" name="currency" required aria-describedby="currency_error">
+        {% for code in currencies %}
+            {% set symbol, name = currency_labels[code] %}
+            <option value="{{ code }}">{{ code }}{% if symbol %} · {{ symbol }}{% endif %} · {{ name }}</option>
+        {% endfor %}
+    </select>
+    <button id="currency_picker" class="currency-trigger" type="button" role="combobox" aria-haspopup="listbox"
+            aria-required="true"
+            aria-expanded="false" aria-controls="currency_options"
+            aria-labelledby="currency_label currency_value" aria-describedby="currency_error" hidden>
+        <span id="currency_value"></span>
+        {{ icon('chevron-down') }}
+    </button>
+    <div class="currency-popup motion-popup" hidden>
+        <ul id="currency_options" role="listbox" aria-labelledby="currency_label">
+            {% for code in currencies %}
+                {% set symbol, name = currency_labels[code] %}
+                <li id="currency_option_{{ code }}" role="option" data-value="{{ code }}"
+                    data-caption="{{ code }}{% if symbol %} {{ symbol }}{% endif %}" aria-selected="false">
+                    <strong>{{ code }}{% if symbol %} · {{ symbol }}{% endif %}</strong>
+                    <small>{{ name }}</small>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {{ error('currency') }}
+</div>

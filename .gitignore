@@ -54,6 +54,11 @@ htmlcov/
 *~
 
 # Database backups and local exports
+/.geonames/
+countryInfo.txt
+cities1000.zip
+alternateNamesV2.zip
+*.part
 *.sql
 !/database/schema.sql
 !/database/seed.sql

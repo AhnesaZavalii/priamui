@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "trips/_components.html" import icon, quantity %}
+{% block title %}Подорож збережено{% endblock %}
+{% block body_class %}planner-page{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
+{% endblock %}
+{% block content %}
+<div class="planner-shell motion-page">
+    {% include "trips/_header.html" %}
+    <article class="planner-card trip-summary">
+        <p class="summary-success">{{ icon('circle-check') }} Подорож збережено</p>
+        <h1>{{ trip.city_name }}, {{ trip.country_name }}</h1>
+        <p>Туристичний маршрут ще не сформовано. Нижче — параметри, які ви вибрали.</p>
+        <dl class="summary-grid">
+            <div><dt>Дати</dt><dd>{{ trip.start_date.strftime('%d.%m.%Y') }} — {{ trip.end_date.strftime('%d.%m.%Y') }}</dd></div>
+            <div><dt>Тривалість</dt><dd>{{ quantity(trip.days, 'день', 'дні', 'днів') }}, {{ quantity(trip.days - 1, 'ніч', 'ночі', 'ночей') }}</dd></div>
+            <div><dt>Дорослі</dt><dd>{{ trip.adults }}</dd></div>
+            <div><dt>Діти</dt><dd>{{ trip.child_ages | length }}
+                {% if trip.child_ages %} · вік {{ trip.child_ages | join(', ') }}{% endif %}</dd></div>
+            <div><dt>Домашні тварини</dt><dd>{{ 'Так' if trip.preferences.has_pets else 'Ні' }}</dd></div>
+            <div><dt>Загальний бюджет</dt><dd>{{ ('%.2f' | format(trip.budget)).replace('.', ',') }} {{ trip.currency }}</dd></div>
+            <div><dt>Пошук житла</dt><dd>{% if trip.preferences.need_accommodation %}Кімнат · {{ trip.preferences.rooms_count }}{% else %}Не потрібен{% endif %}</dd></div>
+            <div><dt>Пошук транспорту</dt><dd>
+                {% set transport = [] %}
+                {% if trip.preferences.need_flight %}{% set _ = transport.append('Літак') %}{% endif %}
+                {% if trip.preferences.need_train %}{% set _ = transport.append('Потяг') %}{% endif %}
+                {% if trip.preferences.need_bus %}{% set _ = transport.append('Автобус') %}{% endif %}
+                {% if transport %}{{ transport | join(', ') }}<br>Звідки · {{ trip.departure_city_name }}, {{ trip.departure_country_name }}
+                {% else %}Не потрібен{% endif %}
+            </dd></div>
+            <div><dt>Інтереси</dt><dd>{{ trip.category_names | join(', ') if trip.category_names else 'Не вибрано' }}</dd></div>
+        </dl>
+        <a class="planner-button primary" href="{{ url_for('index') }}">{{ icon('arrow-left') }} До планувальника</a>
+    </article>
+</div>
+{% endblock %}

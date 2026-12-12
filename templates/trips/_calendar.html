@@ -1,0 +1,40 @@
+{% from "trips/_components.html" import icon, error %}
+<div class="calendar-fields" data-calendar>
+    <div class="planner-grid">
+        {% for name, label in (('start_date', 'Дата початку'), ('end_date', 'Дата завершення')) %}
+            <div class="planner-field">
+                <label id="{{ name }}_label" for="{{ name }}">{{ label }}</label>
+                <input id="{{ name }}" name="{{ name }}" type="date" min="{{ today }}" max="9999-12-31"
+                       required aria-describedby="{{ name }}_error">
+                <button class="calendar-trigger" id="{{ name }}_picker" type="button"
+                        data-calendar-date="{{ name }}" aria-haspopup="dialog" aria-expanded="false"
+                        aria-controls="trip-calendar" aria-labelledby="{{ name }}_label {{ name }}_label_value"
+                        aria-describedby="{{ name }}_error" hidden>
+                    <span class="calendar-placeholder" id="{{ name }}_label_value">Виберіть дату</span>
+                    {{ icon('calendar-days') }}
+                </button>
+                {{ error(name) }}
+            </div>
+        {% endfor %}
+    </div>
+    <div class="calendar-popup motion-popup" id="trip-calendar" role="dialog"
+         aria-labelledby="calendar-instruction" hidden>
+        <p id="calendar-instruction" class="calendar-instruction" data-calendar-instruction></p>
+        <div class="calendar-navigation">
+            <button type="button" data-month-offset="-12" aria-label="Попередній рік">{{ icon('arrow-left') }}</button>
+            <button type="button" data-month-offset="-1" aria-label="Попередній місяць">{{ icon('chevron-down', 'calendar-previous') }}</button>
+            <h3 id="calendar-month" data-calendar-month aria-live="polite"></h3>
+            <button type="button" data-month-offset="1" aria-label="Наступний місяць">{{ icon('chevron-down', 'calendar-next') }}</button>
+            <button type="button" data-month-offset="12" aria-label="Наступний рік">{{ icon('arrow-right') }}</button>
+        </div>
+        <table class="calendar-grid" role="grid" aria-labelledby="calendar-month">
+            <thead><tr>
+                {% for short, full in (('Пн', 'Понеділок'), ('Вт', 'Вівторок'), ('Ср', 'Середа'),
+                                       ('Чт', 'Четвер'), ('Пт', 'П’ятниця'), ('Сб', 'Субота'), ('Нд', 'Неділя')) %}
+                    <th scope="col" abbr="{{ full }}">{{ short }}</th>
+                {% endfor %}
+            </tr></thead>
+            <tbody data-calendar-days></tbody>
+        </table>
+    </div>
+</div>

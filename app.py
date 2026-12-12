@@ -1,11 +1,14 @@
+from datetime import date
+
 from flask import Flask, render_template, redirect, url_for
 from flask_login import LoginManager, login_required, current_user
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from psycopg import Error as DatabaseError
 from extensions import mail
 from config import Config
-from forms import LogoutForm
+from forms import CURRENCIES, MAX_TRAVELERS, MAX_TRIP_DAYS, LogoutForm
 from routes.auth import auth
+from routes.trips import trips
 from repositories.user_repository import get_user_by_id
 import hmac
 from services.token_service import password_fingerprint
@@ -68,6 +71,7 @@ def load_user(session_id):
 
 
 app.register_blueprint(auth)
+app.register_blueprint(trips)
 
 
 @app.route("/")
@@ -79,7 +83,11 @@ def index():
 
     return render_template(
         "index.html",
-        logout_form=LogoutForm()
+        logout_form=LogoutForm(),
+        currencies=CURRENCIES,
+        max_travelers=MAX_TRAVELERS,
+        max_days=MAX_TRIP_DAYS,
+        today=date.today().isoformat(),
     )
 
 

@@ -1,0 +1,35 @@
+{% from "trips/_components.html" import icon %}
+{% set initial = current_user.name.strip()[:1] | upper %}
+<header class="planner-header">
+    <a class="planner-brand" href="{{ url_for('index') }}">
+        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="Priamui">
+    </a>
+    <nav class="planner-nav" aria-label="Меню подорожей">
+        <span class="planner-unavailable" aria-disabled="true">{{ icon('luggage') }} Мої подорожі</span>
+        <details class="planner-profile">
+            <summary aria-label="Меню профілю">
+                <span class="profile-avatar" aria-hidden="true">{{ initial }}</span>
+                {{ icon('chevron-down', 'profile-chevron') }}
+            </summary>
+            <div class="profile-menu motion-popup">
+                <div class="profile-identity">
+                    <span class="profile-avatar" aria-hidden="true">{{ initial }}</span>
+                    <div class="profile-identity-text">
+                        <strong>{{ current_user.name }}</strong>
+                        <p>{{ current_user.email }}</p>
+                    </div>
+                </div>
+                <div class="profile-section">
+                    <span class="profile-item" aria-disabled="true">{{ icon('user-round') }} Мій профіль</span>
+                    <span class="profile-item" aria-disabled="true">{{ icon('luggage') }} Мої подорожі</span>
+                </div>
+                <form class="profile-section" method="post" action="{{ url_for('auth.logout') }}">
+                    {{ logout_form.hidden_tag() }}
+                    <button class="profile-item profile-logout" type="submit">
+                        {{ icon('log-out') }} {{ logout_form.submit.label.text }}
+                    </button>
+                </form>
+            </div>
+        </details>
+    </nav>
+</header>
