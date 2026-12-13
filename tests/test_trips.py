@@ -77,6 +77,17 @@ def trip_data(**overrides):
 
 
 class TripFormTests(unittest.TestCase):
+    def test_valid_paces_and_default_for_submissions_without_a_pace(self):
+        with app.test_request_context():
+            for value in ("relaxed", "balanced", "active"):
+                with self.subTest(value=value):
+                    form = TripForm(trip_data(travel_pace=value), meta={"csrf": False})
+                    self.assertTrue(form.validate(), form.errors)
+                    self.assertEqual(form.travel_pace.data, value)
+            form = TripForm(trip_data(), meta={"csrf": False})
+            self.assertTrue(form.validate(), form.errors)
+            self.assertEqual(form.travel_pace.data, "balanced")
+
     def test_minimal_and_full_trip(self):
         with app.test_request_context():
             minimal = TripForm(trip_data(), meta={"csrf": False})
@@ -109,6 +120,7 @@ class TripFormTests(unittest.TestCase):
             ("budget", {"budget": "0"}), ("budget", {"budget": "NaN"}),
             ("budget", {"budget": "Infinity"}), ("budget", {"budget": "0.001"}),
             ("budget", {"budget": "10000000000.00"}), ("currency", {"currency": "JPY"}),
+            ("travel_pace", {"travel_pace": "slow"}), ("travel_pace", {"travel_pace": ""}),
             ("rooms_count", {"need_accommodation": "y"}),
             ("need_accommodation", {"need_accommodation": "y", "rooms_count": "1",
                                     "end_date": first.isoformat()}),
@@ -254,6 +266,7 @@ class PlannerDatabaseTests(unittest.TestCase):
         self.assertTrue(detail["preferences"]["need_train"])
         self.assertTrue(detail["preferences"]["has_pets"])
         self.assertEqual(detail["preferences"]["rooms_count"], 2)
+        self.assertEqual(detail["preferences"]["travel_pace"], "balanced")
         summary_url = created.json["summary_url"]
         summary = self.client.get(summary_url)
         self.assertEqual(summary.status_code, 200)
@@ -261,6 +274,31 @@ class PlannerDatabaseTests(unittest.TestCase):
         self.sign_in()
         self.assertEqual(self.client.get(detail_url).status_code, 404)
         self.assertEqual(self.client.get(summary_url).status_code, 404)
+
+    def test_pace_cards_and_submitting_the_selected_pace(self):
+        self.sign_in()
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertLess(html.index('name="budget"'), html.index("У якому темпі подорожуємо?"))
+        self.assertLess(html.index("У якому темпі подорожуємо?"), html.index("Що вас цікавить?"))
+        for value in ("relaxed", "active"):
+            self.assertRegex(html, rf'name="travel_pace" type="radio" value="{value}"[^>]*required\s*>')
+        self.assertRegex(html, r'name="travel_pace" type="radio" value="balanced"[^>]*checked')
+        for icon in ("coffee", "footprints", "zap"):
+            with self.client.get(f"/static/icons/{icon}.svg") as asset:
+                self.assertEqual(asset.status_code, 200)
+        location = self.geographic_ids()[0]
+        data = trip_data(country_id=str(location["country_id"]), city_id=str(location["city_id"]),
+                         csrf_token=self.client.get("/trips/new").json["csrf_token"], travel_pace="fast")
+        rejected = self.client.post("/trips/new", data=data)
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(set(rejected.json["errors"]), {"travel_pace"})
+        for value in ("relaxed", "balanced", "active"):
+            data["travel_pace"] = value
+            created = self.client.post("/trips/new", data=data)
+            self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
+            self.assertEqual(self.client.get(created.headers["Location"]).json["preferences"]["travel_pace"], value)
 
     def test_child_insert_error_rolls_back_all_trip_rows(self):
         owner = self.sign_in()

@@ -500,6 +500,9 @@
 .planner-option .planner-icon { grid-area: icon; color: var(--link); }
 .planner-option strong { grid-area: title; font-size: .9rem; }
 .planner-option small { grid-area: description; color: var(--muted); font-size: .8rem; }
+.pace-group { min-width: 0; margin-bottom: 1rem; }
+.pace-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: .6rem; }
+.pace-grid small span { display: block; margin-top: .25rem; }
 .interest-group legend span { margin-inline-start: .35rem; color: var(--muted); font-size: .8rem; font-weight: 400; }
 
 .planner-error { color: var(--error); font-size: .875rem; overflow-wrap: anywhere; }
@@ -514,7 +517,7 @@
 
 @media (max-width: 38rem) {
     .planner-steps li { flex-direction: column; }
-    .planner-grid:not(.budget-grid), .interest-grid, .summary-grid { grid-template-columns: minmax(0, 1fr); }
+    .planner-grid:not(.budget-grid), .interest-grid, .pace-grid, .summary-grid { grid-template-columns: minmax(0, 1fr); }
     .transport-grid .planner-option { grid-template-columns: auto auto; grid-template-areas: "icon check" "title title"; }
 }
 

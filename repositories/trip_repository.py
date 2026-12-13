@@ -30,15 +30,16 @@ def create_trip(user_id, form):
         cursor.execute("""
             INSERT INTO trip_preferences (
                 trip_id, need_accommodation, rooms_count, has_pets,
-                need_flight, need_bus, need_train, departure_city_id
+                need_flight, need_bus, need_train, departure_city_id, travel_pace
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (
             trip_id, form.need_accommodation.data,
             form.rooms_count.data if form.need_accommodation.data else None,
             form.has_pets.data, "flight" in transport, "bus" in transport,
             "train" in transport,
             form.departure_city_id.data if transport else None,
+            form.travel_pace.data,
         ))
 
         if form.category_ids.data:

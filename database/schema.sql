@@ -127,8 +127,10 @@ CREATE TABLE public.trip_preferences (
     departure_city_id integer,
     has_pets boolean DEFAULT false NOT NULL,
     need_train boolean DEFAULT false NOT NULL,
+    travel_pace character varying(10) DEFAULT 'balanced' NOT NULL,
     CONSTRAINT check_transport_departure CHECK ((((need_flight OR need_bus OR need_train) AND (departure_city_id IS NOT NULL)) OR ((NOT need_flight) AND (NOT need_bus) AND (NOT need_train) AND (departure_city_id IS NULL)))),
-    CONSTRAINT trip_preferences_check CHECK ((((need_accommodation = true) AND (rooms_count IS NOT NULL) AND (rooms_count >= 1)) OR ((need_accommodation = false) AND (rooms_count IS NULL))))
+    CONSTRAINT trip_preferences_check CHECK ((((need_accommodation = true) AND (rooms_count IS NOT NULL) AND (rooms_count >= 1)) OR ((need_accommodation = false) AND (rooms_count IS NULL)))),
+    CONSTRAINT trip_preferences_travel_pace_check CHECK (travel_pace IN ('relaxed', 'balanced', 'active'))
 );
 
 CREATE TABLE public.accommodation_offers (

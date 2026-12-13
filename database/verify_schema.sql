@@ -1,5 +1,7 @@
 -- Виконайте в обох базах з однаковим search_path, наприклад "$user", public.
 -- Експортуйте результат у CSV та порівняйте файли. Порядок рядків фіксований.
+-- Міграція 005 додає рядки column для trip_preferences.travel_pace (DEFAULT balanced, NOT NULL)
+-- та check для trip_preferences_travel_pace_check. Порівнюйте бази після застосування 005.
 WITH tables AS (
     SELECT c.oid, c.relname AS table_name
     FROM pg_catalog.pg_class AS c

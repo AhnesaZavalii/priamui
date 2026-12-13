@@ -67,6 +67,7 @@ alternateNamesV2.zip
 !/database/migrations/002_flight_offer_metadata.sql
 !/database/migrations/003_ground_transport_metadata.sql
 !/database/migrations/004_city_international_names.sql
+!/database/migrations/005_travel_pace.sql
 /.flight-cache/
 /.omio-cache/
 *.dump

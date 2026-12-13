@@ -79,6 +79,23 @@
                 </div>
                 {% include "trips/_currency.html" %}
             </div>
+            <fieldset class="pace-group" aria-describedby="travel_pace_intro travel_pace_hint">
+                <legend>У якому темпі подорожуємо?</legend>
+                <p id="travel_pace_intro" class="planner-hint">Кожен відпочиває по-своєму. Оберіть свій ритм.</p>
+                <div class="option-grid pace-grid">
+                    {% for pace in travel_paces %}
+                        <label class="planner-option">
+                            <input name="travel_pace" type="radio" value="{{ pace.code }}"
+                                   aria-describedby="travel_pace_error" required
+                                   {% if pace.code == default_travel_pace %}checked{% endif %}>
+                            {{ icon(pace.icon) }}<strong>{{ pace.label }}</strong>
+                            <small>{{ pace.description }} <span>{{ pace.minimum }}–{{ pace.maximum }} {{ 'місця' if pace.maximum == 3 else 'місць' }} на день.</span></small>
+                        </label>
+                    {% endfor %}
+                </div>
+                <p id="travel_pace_hint" class="planner-hint">Адаптуємо маршрут до складу вашої компанії, часу та інтересів.</p>
+                {{ error('travel_pace') }}
+            </fieldset>
             <div class="planner-choices">
                 <div>
                     {{ toggle('need_accommodation', 'Пошук житла', 'bed-double') }}

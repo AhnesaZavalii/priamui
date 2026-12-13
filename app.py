@@ -7,6 +7,7 @@ from psycopg import Error as DatabaseError
 from extensions import mail
 from config import Config
 from forms import CURRENCIES, MAX_TRAVELERS, MAX_TRIP_DAYS, LogoutForm
+from trip_models import DEFAULT_TRAVEL_PACE, TRAVEL_PACES
 from routes.auth import auth
 from routes.trips import trips
 from repositories.user_repository import get_user_by_id
@@ -85,6 +86,8 @@ def index():
         "index.html",
         logout_form=LogoutForm(),
         currencies=CURRENCIES,
+        travel_paces=TRAVEL_PACES.values(),
+        default_travel_pace=DEFAULT_TRAVEL_PACE,
         max_travelers=MAX_TRAVELERS,
         max_days=MAX_TRIP_DAYS,
         today=date.today().isoformat(),

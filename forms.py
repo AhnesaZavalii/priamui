@@ -3,11 +3,13 @@ from decimal import Decimal
 
 from flask_wtf import FlaskForm
 from wtforms import (
-    BooleanField, DateField, DecimalField, IntegerField, PasswordField,
+    BooleanField, DateField, DecimalField, IntegerField, PasswordField, RadioField,
     SelectChoice, SelectField, SelectMultipleField, StringField, SubmitField,
 )
 from wtforms.i18n import get_translations
 from wtforms.validators import DataRequired, Email, EqualTo, InputRequired, Length, NumberRange, Optional, ValidationError
+
+from trip_models import DEFAULT_TRAVEL_PACE, TRAVEL_PACES
 
 
 class RegisterForm(FlaskForm):
@@ -142,6 +144,8 @@ class TripForm(FlaskForm):
     has_pets = BooleanField("Домашні тварини")
     budget = DecimalField("Бюджет", validators=[InputRequired()])
     currency = SelectField("Валюта", choices=[SelectChoice(code, code) for code in CURRENCIES])
+    travel_pace = RadioField("Темп подорожі", default=DEFAULT_TRAVEL_PACE,
+                             choices=[SelectChoice(option.code, option.label) for option in TRAVEL_PACES.values()])
     need_accommodation = BooleanField("Пошук житла")
     rooms_count = IntegerField("Кількість кімнат", validators=[Optional(), NumberRange(1, 2_147_483_647)])
     need_transport = BooleanField("Пошук транспорту")

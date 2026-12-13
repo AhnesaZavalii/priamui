@@ -216,6 +216,7 @@ function setupPlanner(form) {
             if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
                 errors.budget = ["Вкажіть додатний бюджет із точністю до двох знаків після коми."];
             }
+            if (!form.elements.travel_pace.value) errors.travel_pace = ["Оберіть темп подорожі."];
             if (!accommodation.disabled && !form.elements.rooms_count.validity.valid) {
                 errors.rooms_count = ["Вкажіть кількість кімнат від 1."];
             }
