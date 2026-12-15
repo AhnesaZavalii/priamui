@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% from "trips/_components.html" import icon %}
+{% set budget = page.budget %}
+{% set choices = result.recommendations or {} %}
+{% block title %}Подорож · {{ trip.city_name }}{% endblock %}
+{% block body_class %}planner-page result-page{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/result.css') }}">
+<script defer src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/result.js') }}"></script>
+{% endblock %}
+{% block content %}
+<div class="planner-shell result-shell motion-page" data-result data-trip="{{ trip.id }}"
+     data-editable="{{ 'true' if editable and page.has_visits else 'false' }}"
+     data-edit-url="{{ url_for('trips.edit_trip', trip_id=trip.id) }}"
+     data-alternatives-url="{{ url_for('trips.trip_alternatives', trip_id=trip.id) }}"
+     data-csrf="{{ csrf_token() }}">
+    {% include "trips/_header.html" %}
+
+    <section class="result-hero{% if not page.cover_url %} no-cover{% endif %}" aria-labelledby="result-title">
+        {% if page.cover_url %}
+            <img class="hero-image" src="{{ page.cover_url }}" alt="" referrerpolicy="no-referrer" fetchpriority="high">
+        {% endif %}
+        <div class="hero-content">
+            <p class="hero-place">{{ icon('map-pin') }} {{ trip.city_name }}, {{ trip.country_name }}</p>
+            <h1 id="result-title">
+                {% if page.interests %}Ваша подорож до міста {{ trip.city_name }}: {{ page.interests[:2] | map('lower') | join(', ') }}
+                {% else %}Ваша подорож до міста {{ trip.city_name }}{% endif %}
+            </h1>
+            <ul class="hero-facts">
+                <li>{{ icon('calendar-days') }} {{ page.dates_text }}</li>
+                <li>{{ icon('clock') }} {{ page.length_text }}</li>
+                <li>{{ icon('users') }} {{ page.travelers }}</li>
+                <li>{{ icon(page.pace.icon) }} Темп: {{ page.pace.label | lower }}</li>
+            </ul>
+        </div>
+        {% if page.cover_credit %}
+            <details class="hero-credit"><summary>Фото</summary><p>{{ page.cover_credit }}</p></details>
+        {% endif %}
+    </section>
+
+    {% if result.status == 'failed' %}
+        <p role="alert" class="result-notice warning">{{ message }}
+            {% if result.saved_at and result.stage != 'previous' %}Нижче показано попередній план.{% endif %}</p>
+    {% endif %}
+    {% if result.result_status == 'partial' %}
+        <p class="result-notice">Частковий результат. Деякі дані потребують уточнення.</p>
+    {% endif %}
+    {% if result.warnings %}
+        <details class="result-notice">
+            <summary>{{ icon('circle-alert') }} Варто врахувати ({{ result.warnings | length }})</summary>
+            <ul>{% for warning in result.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+        </details>
+    {% endif %}
+
+    {% if result.saved_at %}
+    <div class="result-tabs" role="tablist" aria-label="Розділи подорожі">
+        {% for key, label, icon_name in page.tabs %}
+            <button type="button" role="tab" class="result-tab" id="tab-{{ key }}" data-tab="{{ key }}"
+                    aria-controls="panel-{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}"
+                    tabindex="{{ 0 if loop.first else -1 }}">{{ icon(icon_name) }}<span>{{ label }}</span></button>
+        {% endfor %}
+    </div>
+
+    <section class="result-panel" id="panel-route" role="tabpanel" aria-labelledby="tab-route" data-panel="route">
+        {% if page.has_visits or result.evenings %}
+        <div class="day-switcher" role="tablist" aria-label="Дні подорожі">
+            {% for day in page.days %}
+                <button type="button" role="tab" class="day-tab" data-day="{{ day.number }}" id="day-tab-{{ day.number }}"
+                        aria-controls="day-{{ day.number }}" aria-selected="{{ 'true' if loop.first else 'false' }}"
+                        tabindex="{{ 0 if loop.first else -1 }}">
+                    <span class="day-number">День {{ day.number }}</span>
+                    <span class="day-date">{{ day.date.strftime('%d.%m') }}, {{ day.weekday }}</span>
+                </button>
+            {% endfor %}
+        </div>
+        <div class="route-layout">
+            <div class="route-days">
+                {% for day in page.days %}
+                <div class="day-panel" id="day-{{ day.number }}" role="tabpanel" aria-labelledby="day-tab-{{ day.number }}"
+                     data-day-panel="{{ day.number }}" {% if not loop.first %}hidden{% endif %}>
+                    <h2 class="day-title">День {{ day.number }} <span>{{ day.date.strftime('%d.%m.%Y') }}</span></h2>
+                    {% for block in day.blocks %}
+                        {% if block.type == 'visit' %}
+                            {% set card = block.card %}
+                            <article class="visit-card" data-place="{{ card.place_id }}">
+                                <div class="visit-photo">
+                                    <span class="photo-placeholder">{{ icon('landmark') }}</span>
+                                    {% if card.image %}
+                                        <img loading="lazy" referrerpolicy="no-referrer" src="{{ card.image }}" alt="{{ card.name }}">
+                                    {% endif %}
+                                    <button type="button" class="visit-number" data-focus-marker="{{ card.place_id }}"
+                                            aria-label="Показати {{ card.name }} на карті">{{ card.n }}</button>
+                                </div>
+                                <div class="visit-body">
+                                    <div class="visit-head">
+                                        <h3>{{ card.name }}</h3>
+                                        {% if card.category %}<span class="chip">{{ card.category }}</span>{% endif %}
+                                    </div>
+                                    <ul class="visit-facts">
+                                        {% if card.start %}<li>{{ icon('clock') }} <strong>{{ card.start }}{% if card.end %}–{{ card.end }}{% endif %}</strong></li>
+                                        {% else %}<li>{{ icon('clock') }} Час уточнюється</li>{% endif %}
+                                        {% if card.duration %}<li>Тривалість: {{ card.duration }}</li>{% endif %}
+                                        <li class="price price-{{ card.price.state }}">{{ icon('ticket') }} {{ card.price.text }}</li>
+                                    </ul>
+                                    {% if card.description %}
+                                        <p class="visit-description">{{ card.description }}
+                                            {% if card.description_url %}<a href="{{ card.description_url }}" rel="noopener" target="_blank">Вікіпедія</a>{% endif %}</p>
+                                    {% endif %}
+                                    {% for flag in card.flags %}<p class="visit-flag">{{ icon('circle-alert') }} {{ flag }}</p>{% endfor %}
+                                    <div class="visit-actions">
+                                        {% if card.website %}<a class="mini-button" href="{{ card.website }}" rel="noopener noreferrer" target="_blank">{{ icon('external-link') }} Офіційний сайт</a>{% endif %}
+                                        {% if card.booking %}<a class="mini-button" href="{{ card.booking }}" rel="noopener noreferrer" target="_blank">{{ icon('ticket') }} Квитки</a>{% endif %}
+                                        {% if editable %}
+                                            <button type="button" class="mini-button" data-edit="replace" data-place="{{ card.place_id }}" data-name="{{ card.name }}">{{ icon('refresh-cw') }} Замінити</button>
+                                            <button type="button" class="mini-button danger" data-edit="remove" data-place="{{ card.place_id }}" data-name="{{ card.name }}">{{ icon('trash-2') }} Видалити</button>
+                                        {% endif %}
+                                    </div>
+                                    {% if card.image_license and card.image_attribution and card.image %}
+                                        <details class="photo-credit"><summary>Джерело фото</summary>{{ card.image_license }} · {{ card.image_attribution }}</details>
+                                    {% endif %}
+                                </div>
+                            </article>
+                        {% else %}
+                            <div class="day-step step-{{ block.type }}">
+                                <span class="step-icon">{{ icon({'move': block.get('icon', 'footprints'), 'lunch': 'utensils', 'rest': 'coffee', 'return': 'arrow-left'}[block.type]) }}</span>
+                                <div>
+                                    <strong>{{ block.text }}</strong>
+                                    <span>
+                                        {% if block.type == 'move' %}близько {{ block.minutes }} хв
+                                        {% elif block.type == 'lunch' %}{{ block.start }}–{{ block.end or '' }}{% if block.minutes %} · {{ block.minutes }} хв{% endif %}
+                                            {% if block.place %} · {{ block.place }}{% endif %}
+                                        {% elif block.type == 'rest' %}{{ block.start }} · {{ block.minutes }} хв
+                                        {% else %}{{ block.start }}–{{ block.arrive }} · {{ block.minutes }} хв{% endif %}
+                                    </span>
+                                </div>
+                            </div>
+                        {% endif %}
+                    {% else %}
+                        <p class="empty-day">На цей день немає запланованих відвідувань.</p>
+                    {% endfor %}
+                    {% for option in result.evenings if option.day == day.number and option.place_id in result.evening_names %}
+                        <div class="day-step step-evening">
+                            <span class="step-icon">{{ icon('moon') }}</span>
+                            <div><strong>За бажанням увечері</strong>
+                                <span>{{ option.start }}–{{ option.end }} · {{ result.evening_names[option.place_id] }}. Витрати не включено.
+                                    {% if not option.hours_verified %}Уточніть години роботи.{% endif %}</span></div>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+            <aside class="route-map-box" aria-label="Карта маршруту">
+                <div id="route-map" class="route-map" role="application" aria-label="Інтерактивна карта обраного дня"></div>
+                <p class="map-caption">{{ icon('route') }} Лінія між точками — схематичний маршрут, не реальна дорога.</p>
+                <p class="map-caption map-empty" hidden>Для цього дня на карті немає місць.</p>
+                <p class="map-caption map-fail" hidden>Підкладка карти не завантажилась. Позначки й порядок відвідувань залишаються доступними.</p>
+            </aside>
+        </div>
+        <script type="application/json" id="map-data">{{ page.map | tojson }}</script>
+        {% else %}
+            <p class="empty-day">Маршрут по днях поки відсутній.</p>
+        {% endif %}
+    </section>
+
+    {% if page.tabs | selectattr(0, 'equalto', 'lodging') | list %}
+    <section class="result-panel" id="panel-lodging" role="tabpanel" aria-labelledby="tab-lodging" data-panel="lodging" hidden>
+        {% if result.hotel %}
+        <article class="info-card">
+            <div class="info-head">
+                <span class="step-icon big">{{ icon('bed-double') }}</span>
+                <div>
+                    <h2>{{ result.hotel }}</h2>
+                    <p class="muted">{{ 'Ваш вибір' if (choices.hotel or {}).manual else 'Рекомендація' }}
+                        {% set kinds = {'hotel': 'Готель', 'apartment': 'Апартаменти', 'hostel': 'Хостел', 'guest_house': 'Гостьовий будинок'} %}{% if kinds.get(result.hotel_type) %} · {{ kinds[result.hotel_type] }}{% endif %}</p>
+                </div>
+            </div>
+            <dl class="info-grid">
+                <div><dt>Заселення</dt><dd>{{ result.check_in.strftime('%d.%m.%Y') }}</dd></div>
+                <div><dt>Виселення</dt><dd>{{ result.check_out.strftime('%d.%m.%Y') }}</dd></div>
+                {% if result.hotel_address %}<div><dt>Адреса</dt><dd>{{ result.hotel_address }}</dd></div>{% endif %}
+                {% if result.hotel_rating %}<div><dt>Оцінка гостей</dt><dd>{{ result.hotel_rating }}{% if result.hotel_reviews %} · {{ result.hotel_reviews }} відгуків{% endif %}</dd></div>{% endif %}
+                {% if result.hotel_night_price is not none %}<div><dt>За ніч</dt><dd>{{ result.hotel_night_price | int }} {{ result.hotel_currency }}</dd></div>{% endif %}
+                {% if result.hotel_total_price is not none %}<div><dt>Усього за проживання</dt><dd>{{ result.hotel_total_price | int }} {{ result.hotel_currency }}</dd></div>{% endif %}
+            </dl>
+            {% if result.hotel_amenities %}
+                <ul class="chip-list">{% for item in result.hotel_amenities[:8] %}<li class="chip">{{ item }}</li>{% endfor %}</ul>
+            {% endif %}
+            {% if page.hotel_link %}
+                <a class="planner-button primary" href="{{ page.hotel_link }}" rel="noopener noreferrer" target="_blank">{{ icon('external-link') }} Переглянути та забронювати</a>
+            {% endif %}
+            <p class="planner-hint">Ціни та наявність потрібно підтвердити на сайті бронювання.</p>
+        </article>
+        {% else %}
+            <p class="empty-day">Рекомендованого житла поки немає.</p>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if page.tabs | selectattr(0, 'equalto', 'tickets') | list %}
+    <section class="result-panel" id="panel-tickets" role="tabpanel" aria-labelledby="tab-tickets" data-panel="tickets" hidden>
+        <div class="ticket-grid">
+        {% for card in page.transport %}
+            <article class="info-card">
+                {% if card.missing %}
+                    <h2>{{ card.label }}</h2>
+                    <p class="empty-day">Сумісної пропозиції поки немає.</p>
+                {% else %}
+                <div class="info-head">
+                    <span class="step-icon big">{{ icon({'flight': 'plane', 'train': 'train-front', 'bus': 'bus'}.get(card.mode_code, 'plane')) }}</span>
+                    <div>
+                        <h2>{{ card.label }} · {{ card.mode }}</h2>
+                        <p class="muted">{{ card.operator }} · {{ 'Ваш вибір' if card.manual else 'Рекомендація' }}
+                            {% if card.conditional %} · потребує підтвердження{% endif %}</p>
+                    </div>
+                </div>
+                <p class="ticket-route"><strong>{{ card.from or '—' }}</strong> {{ icon('arrow-right') }} <strong>{{ card.to or '—' }}</strong></p>
+                <dl class="info-grid">
+                    <div><dt>Відправлення</dt><dd>{{ card.departure or '—' }}</dd></div>
+                    <div><dt>Прибуття</dt><dd>{{ card.arrival or '—' }}</dd></div>
+                    {% if card.duration %}<div><dt>У дорозі</dt><dd>{{ card.duration }}</dd></div>{% endif %}
+                    {% if card.stops is not none %}<div><dt>Пересадки</dt><dd>{{ card.stops if card.stops else 'без пересадок' }}</dd></div>{% endif %}
+                    {% if card.travel_class %}<div><dt>Клас</dt><dd>{{ card.travel_class }}</dd></div>{% endif %}
+                    <div><dt>Вартість</dt><dd>{{ card.price }}</dd></div>
+                </dl>
+                {% if card.link %}<a class="planner-button secondary" href="{{ card.link }}" rel="noopener noreferrer" target="_blank">{{ icon('external-link') }} Перейти до квитків</a>{% endif %}
+                {% endif %}
+            </article>
+        {% endfor %}
+        </div>
+        {% if result.city_start and result.city_end %}
+            <p class="planner-hint">Час на маршрут з урахуванням трансферів: {{ result.city_start.strftime('%d.%m %H:%M') }} — {{ result.city_end.strftime('%d.%m %H:%M') }}.</p>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="result-panel" id="panel-costs" role="tabpanel" aria-labelledby="tab-costs" data-panel="costs" hidden>
+        <div class="costs-layout">
+            <article class="info-card costs-chart">
+                <h2>Бюджет групи</h2>
+                <div class="donut" style="background: {{ budget.gradient }}" role="img"
+                     aria-label="Розподіл бюджету: {% for s in budget.segments %}{{ s.label }} {{ s.percent }}%{% if not loop.last %}, {% endif %}{% endfor %}">
+                    <div class="donut-hole">
+                        <span class="donut-label">{{ 'Перевищення' if budget.over else 'Залишок' }}</span>
+                        <strong>{{ budget.left }}</strong>
+                    </div>
+                </div>
+                <ul class="legend">
+                    {% for segment in budget.segments %}
+                        <li><span class="swatch" style="background: {{ segment.color }}"></span>
+                            <span class="legend-name">{{ segment.label }}</span>
+                            <span class="legend-value">{{ segment.text }}</span></li>
+                    {% endfor %}
+                </ul>
+            </article>
+            <article class="info-card">
+                <dl class="totals">
+                    <div><dt>Ваш бюджет</dt><dd>{{ budget.budget }}</dd></div>
+                    <div><dt>Підтверджені витрати</dt><dd>{{ budget.known }}</dd></div>
+                    <div><dt>Орієнтовні витрати</dt><dd>{{ budget.estimated }}</dd></div>
+                    {% if budget.reserve %}<div><dt>Резерв</dt><dd>{{ budget.reserve }}</dd></div>{% endif %}
+                    <div class="total-line"><dt>{{ 'Перевищення бюджету' if budget.over else 'Залишок' }}</dt><dd>{{ budget.left }}</dd></div>
+                </dl>
+                <div class="budget-bar" role="img" aria-label="Використано {{ budget.percent_used }}% бюджету">
+                    <span style="width: {{ budget.percent_used }}%"></span>
+                </div>
+                {% if budget.has_unknown %}
+                    <p class="planner-hint">Невідомі витрати не входять до суми й не вважаються безкоштовними.</p>
+                {% endif %}
+            </article>
+        </div>
+        <article class="info-card">
+            <h2>Усі витрати</h2>
+            <ul class="cost-list">
+                {% set free_rows = budget.rows | selectattr('free') | list %}
+                {% for row in budget.rows if not row.free %}
+                    <li class="cost-row">
+                        <span class="cost-name">{{ row.label }}{% if row.note %}<small>{{ row.note }}</small>{% endif %}</span>
+                        <span class="state-badge state-{{ row.state }}">{{ row.state_label }}</span>
+                        <span class="cost-value">{{ row.text or '—' }}</span>
+                    </li>
+                {% endfor %}
+                {% if free_rows %}
+                    <li class="cost-row">
+                        <span class="cost-name">Безкоштовні відвідування ({{ free_rows | length }})
+                            <small>{{ free_rows | map(attribute='label') | join(', ') }}</small></span>
+                        <span class="state-badge state-орієнтовно">без оплати</span>
+                        <span class="cost-value">0 {{ budget.currency }}</span>
+                    </li>
+                {% endif %}
+            </ul>
+            <p class="planner-hint">План від {{ result.saved_at.strftime('%d.%m.%Y %H:%M') }}. Перевірте актуальність цін перед бронюванням.</p>
+        </article>
+    </section>
+    {% else %}
+        <p class="empty-day">Плану для цієї подорожі ще немає.</p>
+    {% endif %}
+
+    <p class="planner-hint result-sources">Дані місць · <a href="https://www.geoapify.com/">Powered by Geoapify</a> ·
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · Wikidata · Wikipedia (описи за ліцензією CC BY-SA) · Wikipedia Pageviews</p>
+    <div class="planner-actions">
+        <div class="result-links">
+            <a class="planner-button secondary" href="{{ url_for('trips.trip_list') }}">{{ icon('luggage') }} Мої подорожі</a>
+            <a class="planner-button secondary" href="{{ url_for('trips.edit_trip_form', trip_id=trip.id) }}">{{ icon('sliders-horizontal') }} Змінити параметри</a>
+        </div>
+        {% include "trips/_retry.html" %}
+    </div>
+</div>
+
+<dialog id="edit-dialog" class="edit-dialog" aria-labelledby="edit-title">
+    <form method="dialog" class="edit-form">
+        <button type="submit" class="dialog-close" aria-label="Закрити">{{ icon('x') }}</button>
+        <h2 id="edit-title"></h2>
+        <p id="edit-text" class="muted"></p>
+        <ul id="edit-options" class="option-list"></ul>
+        <p id="edit-status" class="edit-status" role="status"></p>
+        <div class="dialog-actions">
+            <button type="submit" class="planner-button secondary">Скасувати</button>
+            <button type="button" id="edit-confirm" class="planner-button primary" hidden>Видалити</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}

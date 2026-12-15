@@ -2,6 +2,7 @@ import { setupLocationPickers } from "./location-picker.js";
 import { durationText, endDateLimit, setupTripCalendar, travelDays } from "./trip-calendar.js";
 import { setupCurrencyPicker } from "./currency-picker.js";
 import { setupPopupDismissal } from "./popup-motion.js";
+import { showLoading } from "./loading.js";
 
 const profile = document.querySelector(".planner-profile");
 if (profile) {
@@ -58,6 +59,7 @@ function setupPlanner(form) {
     const accommodationHint = document.getElementById("need_accommodation_hint");
     const budget = form.elements.budget;
     const calendar = setupTripCalendar(form, maxDays);
+    const submitLabel = submit.firstChild.textContent;
     let step = 0;
     let saving = false;
 
@@ -244,7 +246,6 @@ function setupPlanner(form) {
         saving = true;
         submit.disabled = true;
         clearErrors();
-        const original = submit.textContent;
         submit.firstChild.textContent = "Зберігаємо… ";
         form.setAttribute("aria-busy", "true");
         const values = new FormData(form);
@@ -260,10 +261,17 @@ function setupPlanner(form) {
             } else if (response.status === 400) {
                 const data = await response.json();
                 showErrors(data.errors);
-            } else if (response.status === 201) {
-                const { summary_url: url } = await response.json();
-                window.location.assign(url);
+            } else if (response.status === 201 || response.status === 200) {
+                const data = await response.json();
+                // Екран очікування відкривається поверх анкети. Адреса сторінки стану потрібна для перезавантаження.
+                history.pushState(null, "", data.summary_url);
+                showLoading({
+                    statusUrl: data.status_url, resultUrl: data.result_url, retryUrl: data.retry_url,
+                    listUrl: data.list_url, csrf: values.get("csrf_token"),
+                });
                 return;
+            } else if (response.status === 409) {
+                showErrors((await response.json()).errors);
             } else {
                 showErrors({ form: ["Не вдалося зберегти подорож. Спробуйте ще раз."] });
             }
@@ -272,7 +280,7 @@ function setupPlanner(form) {
         }
         saving = false;
         submit.disabled = false;
-        submit.firstChild.textContent = original;
+        submit.firstChild.textContent = submitLabel;
         form.removeAttribute("aria-busy");
     }
 
@@ -307,17 +315,46 @@ function setupPlanner(form) {
         if (event.persisted && saving) {
             saving = false;
             submit.disabled = false;
-            submit.firstChild.textContent = "Спланувати подорож ";
+            submit.firstChild.textContent = submitLabel;
             form.removeAttribute("aria-busy");
         }
     });
 
     updateDates();
     updateCounts();
-    setupInterests(form);
+    const edit = form.dataset.edit ? JSON.parse(form.dataset.edit) : null;
+    if (edit) fillForm(edit);
+    setupInterests(form, edit?.category_ids ?? []);
+
+    // Редагування: форма заповнюється даними збереженої подорожі, далі діє та сама перевірка.
+    function fillForm(data) {
+        pickers.get("country_id").set(data.country);
+        pickers.get("city_id").set(data.city);
+        start.value = data.start_date;
+        end.value = data.end_date;
+        for (const date of [start, end]) date.dispatchEvent(new Event("input", { bubbles: true }));
+        adults.value = data.adults;
+        children.value = data.child_ages.length;
+        updateCounts();
+        ages.querySelectorAll("input").forEach((input, index) => { input.value = data.child_ages[index]; });
+        form.elements.has_pets.checked = data.has_pets;
+        budget.value = data.budget.replace(/\.00$/, "");
+        form.elements.currency.value = data.currency;
+        form.elements.currency.dispatchEvent(new Event("change", { bubbles: true }));
+        for (const radio of form.elements.travel_pace) radio.checked = radio.value === data.travel_pace;
+        needsAccommodation.checked = data.need_accommodation;
+        form.elements.rooms_count.value = data.rooms_count;
+        needsTransport.checked = data.transport_types.length > 0;
+        for (const box of form.querySelectorAll('input[name="transport_types"]')) {
+            box.checked = data.transport_types.includes(box.value);
+        }
+        if (data.departure_country) pickers.get("departure_country_id").set(data.departure_country);
+        if (data.departure_city) pickers.get("departure_city_id").set(data.departure_city);
+        updateDetails();
+    }
 }
 
-function setupInterests(form) {
+function setupInterests(form, selectedIds = []) {
     const grid = form.querySelector("[data-interests]");
     const status = form.querySelector("[data-interests-status]");
     const retry = form.querySelector("[data-interests-retry]");
@@ -339,6 +376,7 @@ function setupInterests(form) {
                 input.type = "checkbox";
                 input.name = "category_ids";
                 input.value = category.id;
+                input.checked = selectedIds.includes(category.id);
                 input.setAttribute("aria-describedby", "category_ids_error");
                 const icon = document.createElement("span");
                 icon.className = "planner-icon";

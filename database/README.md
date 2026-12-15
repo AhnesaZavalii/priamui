@@ -101,7 +101,7 @@ try {
 
 Без `--trip-id` перевірка використовує центр Парижа (широта 48.85341, довгота 2.3488, країна FR), без підключення до PostgreSQL. Типовий радіус — 6000 м. Параметр `--radius` приймає значення від 100 до 20000 м. Країна обмежує вибірку разом із колом. Для подорожі координати та код країни беруться з її міста.
 
-`--candidates` задає ліміт окремо для статей Pageviews і місць, для яких запитуються фото. Типове значення — 30, діапазон — від 1 до 40. Звіт показує кількість HTTP-спроб за джерелами, діагностику P18 і ліцензій та перші 20 кандидатів для маршруту. Щоб перевірити конкретне місце за межами цього списку, додайте `--inspect-qid` з його Wikidata ID. Зі свіжим кешем звіт не запитує P18 повторно. Для перевірки збереженої подорожі з новим збагаченням використайте `--refresh`.
+`--candidates` задає ліміт окремо для статей Pageviews і місць, для яких запитуються фото. Типове значення — 30, діапазон — від 1 до 40. Звіт показує кількість HTTP-спроб за джерелами, діагностику P18 і ліцензій та перші 20 кандидатів для маршруту. Щоб перевірити конкретне місце за межами цього списку, додайте `--inspect-qid` з його Wikidata ID. Зі свіжим кешем можна продовжити збагачення через `--enrich-only`. Прапорець `--refresh` примусово оновлює пошук місць, зберігаючи окремі строки актуальності метаданих.
 
 Для окремої тестової БД із наявною подорожжю додайте до блоку `try` команди нижче. Замініть 5 на ID подорожі в тестовій БД. `--refresh` примусово обходить свіжий спільний кеш міста.
 
@@ -131,9 +131,238 @@ Remove-Item Env:PRIAMUI_PLACES_DSN
 
 ### Ліміти, ідентифікація й атрибуція
 
-- Один повний пошук — до 9 послідовних запитів Geoapify та 440 сирих об’єктів. Верхня оцінка за коректними відповідями — 22 кредити, по одному за кожні 20 результатів з округленням угору. Фактичне списання показує кабінет Geoapify. Після таймауту, 429 або іншої помилки поточного запиту скрипт зупиняє пошук і залишає попередні записи. Автоматичного повтору платіжного запиту немає. [Places API](https://apidocs.geoapify.com/docs/places/) · [Тарифи Geoapify](https://www.geoapify.com/pricing/)
-- Однаковий типізований OSM ID у Geoapify та Overpass відповідає одному запису з `source=osm`. Без OSM ID використовується `source=geoapify` і ключ `geo:` + SHA-256 від повного `place_id`. Зміна ідентифікатора самим провайдером може дати новий запис, якщо його не вдасться зіставити за Wikidata та відстанню. Поточна схема також не зберігає окремий час свіжості для кожного провайдера або підтверджену мову кешованої назви.
-- Біля майбутніх результатів треба показувати посилання «Powered by Geoapify» й атрибуцію OpenStreetMap contributors для OSM-даних. Фото Commons потребують власної атрибуції автора й ліцензії. [Вимоги Geoapify](https://www.geoapify.com/pricing/) · [OpenStreetMap](https://www.openstreetmap.org/copyright)
+- Один повний пошук — до 14 послідовних запитів Geoapify та 600 сирих об’єктів. Верхня оцінка за коректними відповідями — 30 кредитів, по одному за кожні 20 результатів з округленням угору. Фактичне списання показує кабінет Geoapify. Після таймауту, 429 або іншої помилки поточного запиту скрипт зупиняє пошук і залишає попередні записи. Автоматичного повтору платіжного запиту немає. [Places API](https://apidocs.geoapify.com/docs/places/) · [Тарифи Geoapify](https://www.geoapify.com/pricing/)
+- Однаковий типізований OSM ID у Geoapify та Overpass відповідає одному запису з `source=osm`. Без OSM ID використовується `source=geoapify` і ключ `geo:` + SHA-256 від повного `place_id`. Зміна ідентифікатора самим провайдером може дати новий запис, якщо його не вдасться зіставити за Wikidata та відстанню. Мітки часу пошуку, Wikidata, Pageviews і Commons зберігаються окремо.
+- Біля результатів треба показувати посилання «Powered by Geoapify» й атрибуцію OpenStreetMap contributors для OSM-даних. Фото Commons потребують власної атрибуції автора й ліцензії. [Вимоги Geoapify](https://www.geoapify.com/pricing/) · [OpenStreetMap](https://www.openstreetmap.org/copyright)
+
+### Міграція 007 і пошук поблизу
+
+Для БД після 006 виконайте повністю [007_place_significance.sql](migrations/007_place_significance.sql) один раз у Query Tool pgAdmin. Свіжа схема вже містить зміни. Міграція не перепризначає місця і не переписує подорожі чи результати. До першої оцінки додаткові поля старих записів порожні.
+
+- У `places` зберігаються `tourist_type`, оцінка 0–100 у `significance_score`, рівень 1–3 або NULL у `significance_tier`, дата `assessed_at` і дати перевірок `wikidata_checked_at`, `pageviews_checked_at`, `photo_checked_at`. Компактний JSONB `tourism_metadata` містить вибрані типові теги й категорії джерел, ознаки спадщини, локалізації, кількість мовних версій та назви файлів P18 для наступних пакетів. Великі сирі відповіді не зберігаються. [Формули й обмеження оцінки](itinerary.md) є спільними для вебзастосунку та CLI.
+- `nearby_places(destination_id, place_id, distance_m, verified_at)` пов’язує місто призначення з фактичним об’єктом. Первинний ключ складений, обидва ID є зовнішніми ключами. У `places.city_id` залишається реальне місто. Для нового імпорту Geoapify за подорожжю перевіряються код країни, нормалізована назва міста з адреси і єдиний відповідний запис GeoNames у межах 20 км від точки. Зіставлення враховує локальну та міжнародну назви. Конфлікти, невідповідності та неоднозначні збіги пропускаються. Це консервативний фільтр, межі муніципалітету він не доводить. Dry-run без БД не перевіряє довідник міст.
+- `place_search_cache` фіксує останню успішну непорожню вибірку міста, версію пошуку та обидва радіуси. Строк 7 діб. Оновлення оцінки або статистики саме по собі не продовжує цей строк. Відсутність нового запису після міграції спричиняє оновлення на наступній явній генерації. Перегляд готової подорожі ніколи не запускає пошук.
+- Основне коло 6 км тепер має 11 груп до 520 об’єктів, включно з додатковими окремими запитами для музеїв і для соборів, веж та міських воріт. Для більшої чи меншої центральної зони є `--radius`. Географічний довідник не містить площі, полігонів або населення для надійної автоматичної зміни масштабу. Не слід вважати коло адміністративною межею.
+- Додаткове коло регулюється через `--nearby-radius` від 100 до 50000 м, значення 0 вимикає новий широкий пошук. Три запити з лімітами 20, 20, 40 охоплюють `entertainment.theme_park` і `water_park`, `entertainment.zoo` і `aquarium`, а також `tourism.sights.castle`, `manor`, `fort` і `archaeological_site` з відповідними префіксами. Палаци можуть бути позначені замками або садибами. Гарантії отримання конкретного об’єкта немає. Старі записи не видаляються при зменшенні радіуса. Пошук і планування є окремими операціями.
+- Вибір до 80 QID за спробу віддає пріоритет ще не обробленим записам і профільним об’єктам. Wikidata отримує до 50 ID за виклик. Sitelinks перевіряються для різних мов, окремо визначається стаття англійською. Для ранжування збагачення використовується оцінка місця плюс 8 за збіг інтересу і до 8 за первинні ознаки джерела. Без відповідного інтересу для ресторанів, магазинів і нічного життя віднімається 15. Фото до балів не входить. Відсутність рівня відсуває запис далі в черзі.
+- Статистика збирається лише для en.wikipedia за три попередні повні місяці UTC. Повторені статті групуються, пропуски мають пріоритет перед старим виміром. Лише повні відповіді змінюють `popularity_views` і `popularity_updated_at`. Успішну перевірку без повного періоду запам’ятовуємо до зміни місяця. Мережева помилка не позначає об’єкт перевіреним. Атрибуція потрібна навіть для мініатюр.
+- Верхня межа за один запуск туристичного імпорту становить 48 HTTP-спроб сумарно, з повторами і резервом Commons. Без розширення до 26 кредитів Geoapify, з ним до 30. Пакет `--enrich-only` не звертається до Geoapify. Повторна спроба продовжує обробку за збереженими мітками. Dry-run витрачає квоту за реальні запити, але не зберігає прогрес. Зміни й позначка покриття фіксуються в одній транзакції після мережевих викликів.
+
+Приклад із налаштованими змінними середовища. Кожен рядок виконується окремо після перегляду результатів попереднього.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m scripts.import_places --dry-run --trip-id 5 --refresh --nearby-radius 50000 --candidates 30
+& .\.venv\Scripts\python.exe -B -m scripts.import_places --apply --trip-id 5 --refresh --nearby-radius 50000 --candidates 30
+& .\.venv\Scripts\python.exe -B -m scripts.import_places --apply --trip-id 5 --enrich-only --candidates 30
+```
+
+### SQL-перевірка якості вибірки
+
+Для подорожі 5 нижче враховуються як власні місця міста, так і перевірені зв’язки поблизу. Для іншої подорожі змініть ID. Перший запит показує покриття за рівнями. У групі NULL можуть бути старі необроблені об’єкти та вже оцінені, але відсіяні місця. Для розрізнення перевірте `assessed_at`.
+
+```sql
+WITH candidates AS (
+    SELECT p.*, n.destination_id IS NOT NULL AS nearby
+    FROM trips t
+    JOIN places p ON p.city_id = t.city_id
+        OR EXISTS (SELECT 1 FROM nearby_places x
+                   WHERE x.destination_id = t.city_id AND x.place_id = p.id)
+    LEFT JOIN nearby_places n ON n.destination_id = t.city_id AND n.place_id = p.id
+    WHERE t.id = 5
+)
+SELECT significance_tier, count(*) AS places,
+       count(*) FILTER (WHERE nearby) AS nearby,
+       count(*) FILTER (WHERE tourist_type = 'amusement') AS theme_parks,
+       count(wikidata_id) AS wikidata, count(description) AS descriptions,
+       count(*) FILTER (WHERE image_url IS NOT NULL AND image_attribution IS NOT NULL
+                          AND image_license IS NOT NULL) AS photos,
+       count(popularity_views) AS with_views,
+       count(*) FILTER (WHERE popularity_views IS NOT NULL
+           AND date_trunc('month', popularity_updated_at AT TIME ZONE 'UTC')
+               = date_trunc('month', now() AT TIME ZONE 'UTC')) AS current_views
+FROM candidates
+GROUP BY significance_tier
+ORDER BY significance_tier NULLS LAST;
+```
+
+Другий запит показує фактичне місто, важливі й виїзні об’єкти, а також кілька QID з наданого аудиту для ручної перевірки. Ці приклади не використовуються алгоритмом.
+
+```sql
+SELECT p.name, c.name AS actual_city, n.distance_m, p.wikidata_id,
+       p.tourist_type, p.significance_tier, p.significance_score,
+       p.tourism_metadata->>'languages' AS languages,
+       p.popularity_views, p.popularity_updated_at
+FROM trips t
+JOIN places p ON p.city_id = t.city_id OR EXISTS (
+    SELECT 1 FROM nearby_places x
+    WHERE x.destination_id = t.city_id AND x.place_id = p.id
+)
+JOIN cities c ON c.id = p.city_id
+LEFT JOIN nearby_places n ON n.destination_id = t.city_id AND n.place_id = p.id
+WHERE t.id = 5 AND (n.place_id IS NOT NULL OR p.significance_tier = 1
+    OR p.wikidata_id IN ('Q309458','Q550','Q28785','Q2919066','Q726781'))
+ORDER BY p.significance_tier NULLS LAST, p.significance_score DESC NULLS LAST, p.name;
+```
+
+Після явного оновлення маршруту перевірте розклад. Колонки таблиці places відображають поточну оцінку, а примітки — значення на момент побудови нового плану.
+
+```sql
+SELECT v.day_number, v.visit_order, v.visit_time, v.duration_minutes,
+       p.name, p.tourist_type, p.significance_tier, v.notes
+FROM trip_places v JOIN places p ON p.id = v.place_id
+WHERE v.trip_id = 5
+ORDER BY v.day_number, v.visit_order;
+```
+
+### Чи потрібне ще одне джерело
+
+| Джерело | Сильні сторони | Обмеження та зберігання |
+|---|---|---|
+| [Geoapify Places](https://apidocs.geoapify.com/docs/places/) | Геометрія, конкретні типи, OSM ID і QID. Відомий бюджет кредитів. | Групові ліміти й нерівномірні теги. Немає надійного спільного показника відгуків у поточній вибірці. Потрібна атрибуція Geoapify та OSM. |
+| [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), [Wikimedia Analytics](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/documentation/access-policy.html) | Відкрита структурована ідентифікація, мови, опис, порівнювані перегляди. QID, координати і дати придатні для PostgreSQL. | Інтерес читачів статті може залежати від подій у медіа. Відсутність статті не означає відсутність туристів. Для Commons діють умови конкретного зображення. |
+| [Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service/data-fields) | Рейтинг, кількість оцінок, туристичні типи й Google Place ID можуть допомогти в пошуку популярних кандидатів. | Поля rating і userRatingCount належать до Enterprise. Для Google ID знадобиться окрема відповідність за назвою, координатами, адресою і перевіркою неоднозначних збігів. Умови обмежують довготривале збереження контенту. |
+
+За [прайсом Google](https://developers.google.com/maps/billing-and-pricing/pricing) у першому оплачуваному діапазоні Nearby Search Enterprise коштує 35 USD за 1000 викликів, Place Details Enterprise — 20 USD за 1000 після безоплатного обсягу відповідного SKU. Перед інтеграцією потрібно перевірити актуальні тарифи й регіональні умови. [Політика Places](https://developers.google.com/maps/documentation/places/web-service/policies) дозволяє зберігати Place ID, але не дає загального дозволу постійно накопичувати рейтинги й відгуки. Потрібні атрибуція Google Maps і перевірка правил показу на карті. Новий API не підключено.
+
+Wikidata Query Service вже підключено як незалежне додаткове джерело, див. розділ нижче. Google Places не підключено.
+
+## Додаткове джерело Wikidata Query Service
+
+### Чому потрібне нове джерело
+
+Geoapify повертає обмежені за кількістю вибірки: у реальній перевірці 13 із 14 груп досягли ліміту, і другорядні об’єкти витісняли головні. Дані неоднорідні: відсутні QID, мовні версії та Pageviews, тому значущі місця отримували занизькі рівні, а басейни й установи помилково вважалися парками чи палацами. Додатково існувало замкнене коло: низька оцінка → кінець черги збагачення → метадані не з’являються → оцінка не зростає. WDQS не замінює Geoapify. Він додає значущих кандидатів за **класами Wikidata**, а не за назвами місць.
+
+### Архітектура
+
+```
+TripSources.discover / scripts.import_places
+        │
+ place_service.collect_places ── Geoapify (за потреби, кеш place_search_cache, 7 діб)
+        │                      └─ wikidata_discovery_service.discover (кеш .wikidata-cache, 7 діб)
+        │                             └─ 10 коротких SPARQL-запитів (по одному на групу)
+        ├─ assign_wikidata_locations  (країна + адміністративні назви + GeoNames)
+        ├─ merge_discovery            (QID → назва/тип/відстань; без об’єднання різних QID)
+        ├─ enrich_wikidata / update_views / enrich_images  (черга enrichment_potential)
+        └─ PlaceRepository.save       (places, place_categories, nearby_places)
+```
+
+Файли: `services/wikidata_discovery_service.py` (запити, розбір, кеш), `services/place_service.py` (прив’язка до міста, злиття, черга), `services/place_quality.py` (класифікація, `enrichment_potential`), `services/trip_sources.py` (вебгенерація), `scripts/import_places.py` (CLI), `repositories/place_repository.py` (джерело `wikidata`). Схема БД після міграції 007 не змінювалася.
+
+### Використані класи Wikidata
+
+Усі значення зібрані в словнику `CLASSES`. Кожен клас перевіряється як QID у `build_query`. **Жоден із цих класів, а також властивості P31, P279, P625, P131, P17, P297, P1435 не перевірявся реальним запитом до WDQS**, бо реальні зовнішні запити поки не дозволені. Перед першим живим запуском виконайте `--dry-run` і перегляньте діагностику груп.
+
+| Ключ | QID | Група |
+|---|---|---|
+| tourist_attraction | Q570116 | landmarks, nearby_sights |
+| landmark | Q2319498 | landmarks, nearby_sights |
+| tower | Q12518 | landmarks |
+| monument | Q4989906 | landmarks |
+| architectural_structure | Q811979 | heritage (лише з P1435) |
+| museum | Q33506 | museums, nearby_sights |
+| palace, castle | Q16560, Q23413 | palaces, nearby_sights |
+| cathedral, basilica | Q2977, Q163687 | cathedrals |
+| park, garden | Q22698, Q1107656 | parks |
+| amusement_park | Q194195 | entertainment, nearby_entertainment |
+| zoo, aquarium | Q43501, Q2281788 | entertainment, nearby_entertainment |
+| neighborhood, street | Q123705, Q79007 | urban |
+
+Не покриті окремими класами оглядові майданчики, аквапарки та історичні райони за точнішими типами: їхні QID не вдалося підтвердити без живого запиту. Частину таких об’єктів знайде Geoapify або група landmarks.
+
+### Структура SPARQL-запиту
+
+Кожна група має власний запит, щоб один великий клас не займав весь ліміт. Усередині групи гілки `UNION` мають власний поріг sitelinks.
+
+```sparql
+SELECT ... WHERE {
+  { SELECT DISTINCT ?item ?coord ?sitelinks ?hint WHERE {
+      SERVICE wikibase:around { ?item wdt:P625 ?coord .
+        bd:serviceParam wikibase:center "Point(довгота широта)"^^geo:wktLiteral .
+        bd:serviceParam wikibase:radius "6.0" . }          # км
+      { VALUES ?class { wd:Q... } ?item wdt:P31/wdt:P279* ?class .
+        ?item wikibase:sitelinks ?sitelinks . FILTER(?sitelinks >= N)
+        BIND("landmark" AS ?hint) }
+      UNION { ... наступна гілка ... }
+    } ORDER BY DESC(?sitelinks) LIMIT 40 }
+  OPTIONAL { мітки uk/en, стаття en.wikipedia, сайт P856, країна P297, спадщина P1435 }
+  OPTIONAL { P131 до трьох рівнів із мітками uk/en }
+}
+```
+
+`around` обмежує пошук колом, підзапит бере лише найвідоміші сутності за кількістю sitelinks, а зовнішня частина додає мітки лише для цих сутностей. Усі географічні сутності радіуса не завантажуються. Групи міста мають радіус `--radius` (6 км), виїзні групи `nearby_entertainment` і `nearby_sights` — до 50 км з порогами 1 (розваги), 10 (палаци), 25 (музеї), 40 (пам’ятки).
+
+### Відповідь, помилки й повторні спроби
+
+- Відповідь має містити `results.bindings`. Інакше це помилка, а не порожній результат. Некоректні рядки потрапляють до діагностики відхилених.
+- Запит без повторів: один HTTP-запит на групу з тайм-аутом (5, 50) с і паузою 1 с між запитами. **HTTP 429** (також 5xx чи тайм-аут) зупиняє решту мережевих запитів запуску, `Retry-After` показується в повідомленні. Агресивних повторів немає.
+- Успішна група пишеться до `.wikidata-cache/` (файл JSON на координати, каталог ігнорується Git). Строк 7 діб, `QUERY_VERSION` скидає кеш при зміні запитів. Після збою використовується застарілий запис групи, але результат не вважається повним. Без жодних даних помилка WDQS лише потрапляє до попереджень, а Geoapify і збережені місця працюють як раніше.
+- User-Agent містить контакт із `PRIAMUI_API_CONTACT` або адресу проєкту. Вимкнути джерело можна змінною `PRIAMUI_WIKIDATA_DISCOVERY=0`.
+
+### Географічна належність
+
+Результат WDQS не приписується місту автоматично. `assign_wikidata_locations` вимагає: код країни P297 збігається з країною міста, відстань не перевищує радіус групи, а назви P131 (районний, міський і вищий рівні, uk та en) відповідають **єдиному** запису GeoNames у межах 20 км (`name` або `international_name`). Від найточнішого рівня шукаємо перший рівень із збігом. Якщо їх кілька або жодного, об’єкт відхиляється з причиною: «країна не збігається», «поза радіусом пошуку», «немає адміністративної належності», «населений пункт не знайдено», «неоднозначний населений пункт», «інший населений пункт поза режимом виїздів». Місця в сусідніх містах отримують `city_id` справжнього міста й запис `nearby_places` із відстанню до 50 км.
+
+### Об’єднання з Geoapify та кешем
+
+- Ідентифікатор WDQS-запису `wd:Q…` (джерело `places.source = 'wikidata'`). Якщо QID уже є в наявному записі (Geoapify чи кеш), використовується старий ідентифікатор, отже зв’язки з подорожами зберігаються. QID збігається в межах 2 км (координати OSM і Wikidata для великих об’єктів різняться). Різні QID не об’єднуються ніколи.
+- Запис без QID об’єднується лише за трьох умов: однакова нормалізована назва (або альтернативна), відстань до 400 м і сумісна родина типів (музей з музеєм, палац з пам’яткою, парк розваг з парком розваг). Тоді він отримує QID.
+- Метадані об’єднуються: спадщина зберігається, якщо хоча б одне джерело її підтвердило, важливість береться максимальна, мови й sitelinks доповнюються. Повторний імпорт не створює дублікатів завдяки `ON CONFLICT (source, external_id)` та пошуку за QID.
+- Посилання на англомовну Wikipedia надходить уже у відповіді WDQS, тому Pageviews можна отримати без чекання на `wbgetentities`. Фото, опис і мови, як і раніше, збагачуються пакетами з Wikidata і Commons разом з атрибуцією та ліцензією.
+
+### Ліміт HTTP-запитів
+
+Окремий запуск `--wikidata-only`: до 10 запитів WDQS, до 2 пакетів Wikidata, до 3 хвиль Commons і до 30 запитів Pageviews, з повторами не більше 72 HTTP-спроб. Автоматична генерація з оновленням Geoapify: 14 Geoapify + 10 WDQS + збагачення, також не більше 72. Без Geoapify і WDQS наявні ліміти (48) не змінилися. За свіжих кешів туристичних HTTP-запитів немає.
+
+### Команди PowerShell
+
+Усі команди виконуються з кореня проєкту, потрібні `PRIAMUI_PLACES_DSN` (робоча БД, лише читання для dry-run) та `PRIAMUI_API_CONTACT`. Geoapify не запускається і кредити не витрачаються. Реальні запити до WDQS відбуваються при виконанні цих команд, тож запускайте їх свідомо.
+
+```powershell
+# Перегляд без запису до БД. Кеш .wikidata-cache все одно записується.
+& .\.venv\Scripts\python.exe -B -m scripts.import_places --dry-run --trip-id 5 --wikidata-only --candidates 30
+# Явний запис результату до БД після перегляду діагностики.
+& .\.venv\Scripts\python.exe -B -m scripts.import_places --apply --trip-id 5 --wikidata-only --candidates 30
+# Ігнорувати кеш WDQS і виконати запити повторно.
+& .\.venv\Scripts\python.exe -B -m scripts.import_places --dry-run --trip-id 5 --wikidata-only --refresh
+# Далі, за потреби, наступний пакет метаданих без WDQS і Geoapify.
+& .\.venv\Scripts\python.exe -B -m scripts.import_places --apply --trip-id 5 --enrich-only --candidates 30
+```
+
+Діагностика показує кандидати за групами, використаний кеш, нові місця й збіги з наявними, відхилених із причинами та вибіркою назв, населений пункт кожного позаміського місця, кількість місць за Tier, повноту метаданих, найкращих 20 кандидатів, **усі парки розваг незалежно від позиції**, HTTP-запити за сервісами (з рядком WDQS) і витрати кредитів Geoapify (0 у цьому режимі).
+
+### SQL для перевірки результату
+
+```sql
+-- Місця з WDQS і їхній рівень (для подорожі 5).
+SELECT p.name, p.wikidata_id, p.source, c.name AS actual_city, n.distance_m,
+       p.tourist_type, p.significance_tier, p.significance_score,
+       p.tourism_metadata->>'sitelinks' AS sitelinks, p.tourism_metadata->>'wd_group' AS wd_group
+FROM trips t
+JOIN places p ON p.city_id = t.city_id OR EXISTS (
+    SELECT 1 FROM nearby_places x WHERE x.destination_id = t.city_id AND x.place_id = p.id)
+JOIN cities c ON c.id = p.city_id
+LEFT JOIN nearby_places n ON n.destination_id = t.city_id AND n.place_id = p.id
+WHERE t.id = 5 AND (p.source = 'wikidata' OR p.tourism_metadata ? 'sitelinks')
+ORDER BY p.significance_tier NULLS LAST, p.significance_score DESC NULLS LAST;
+
+-- Усі парки розваг і зоопарки у вибірці незалежно від рівня.
+SELECT p.name, p.wikidata_id, p.tourist_type, p.significance_tier, n.distance_m
+FROM trips t JOIN places p ON p.city_id = t.city_id
+     OR EXISTS (SELECT 1 FROM nearby_places x WHERE x.destination_id = t.city_id AND x.place_id = p.id)
+LEFT JOIN nearby_places n ON n.destination_id = t.city_id AND n.place_id = p.id
+WHERE t.id = 5 AND p.tourist_type IN ('amusement', 'small_amusement', 'water_park', 'zoo');
+
+-- Дублікати за QID (результат має бути порожнім).
+SELECT wikidata_id, count(*) FROM places WHERE wikidata_id IS NOT NULL
+GROUP BY wikidata_id, city_id HAVING count(*) > 1;
+```
+
+### Відомі обмеження
+
+- Класи й властивості Wikidata ще не перевірені живим запитом, тому покриття, швидкість і навантаження публічного сервісу потрібно виміряти під час першого dry-run. Застосунок не гарантує, що конкретна пам’ятка буде знайдена.
+- sitelinks включають не лише Wikipedia. Після `wbgetentities` використовується точна кількість мовних версій.
+- Адміністративна прив’язка залежить від повноти P131 і назв у довіднику GeoNames. Невпевнені випадки відхиляються, тому частина значущих місць може не потрапити до вибірки.
+- Кеш WDQS локальний (файли) і не поширюється між комп’ютерами. Працює лише за наявності каталогу з правом запису.
 
 ## Додаткове джерело Overpass
 
@@ -197,8 +426,8 @@ Remove-Item Env:PRIAMUI_PLACES_DSN,Env:PRIAMUI_API_CONTACT
 
 ### Кеш і ліцензії
 
-- `places.updated_at` позначає підтверджене отримання місця від активного джерела. Міський кеш вважається свіжим, якщо має запис за останні 7 днів. Для порожніх вибірок і спроб імпорту окремої мітки в схемі немає. Застарілі місця не видаляються автоматично.
-- Окремого строку 30 днів для описів і фото поточна схема не відстежує. Збагачення виконується під час успішного оновлення місць, до 80 Wikidata ID. Часткові помилки відображаються у звіті. `--refresh` дозволяє повторити спробу. Для незалежного розкладу доречні погоджені мітки оновлення Wikidata та Commons і стани джерел на рівні міста.
+- `places.updated_at` позначає підтверджене отримання місця від активного джерела. Для додаткового Overpass діє перевірка наявності свіжого запису за 7 днів. Географічне покриття Geoapify відстежується окремо. Для порожніх вибірок і спроб імпорту окремої мітки в схемі немає. Застарілі місця не видаляються автоматично.
+- Після 007 час останньої перевірки Wikidata і невдалого пошуку ліцензованої фотографії відстежується окремо. Після успішної відповіді нова спроба допускається через 30 діб. Для збереженої атрибутованої фотографії повторного пошуку немає.
 - Pageviews підсумовує три попередні повні календарні місяці за UTC для `en.wikipedia/all-access/user/monthly`. Загальний ліміт — 48 HTTP-спроб за запуск, включно з повторними. Pageviews залишає частину бюджету для Commons. Порядок кандидатів враховує туристичну значущість, категорії, інтереси вибраної подорожі й підтверджені дані. Перегляди додають обмежену вагу. Якщо відсутній місяць, показник лишається невідомим або зберігається попередній вимір з його датою.
 - Commons повертає мініатюру шириною до 640 px. Для пріоритетних місць скрипт перевіряє до трьох варіантів P18, якщо попередній не пройшов перевірку. Фото зберігається лише за наявності автора, сторінки джерела та підтвердженої ліцензії CC BY, CC BY-SA або CC0. [Метадані MediaWiki](https://www.mediawiki.org/wiki/API:Imageinfo) · [Правила повторного використання Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia)
 - Надійна ідентичність OSM — пара джерела й типізованого ID, наприклад `osm` і `way:123`. Альтернативні типізовані ID одного місця можна стабільно закріпити окремою таблицею відповідностей. Поточне зіставлення додатково вимагає того самого Wikidata ID та відстані до 150 м у межах міста.
@@ -339,4 +568,10 @@ ORDER BY transport_type, direction, price;
 
 Для наявної БД відкрийте [міграцію 005](migrations/005_travel_pace.sql) у Query Tool pgAdmin і виконайте весь файл. Він додає `trip_preferences.travel_pace` зі значеннями `relaxed`, `balanced`, `active`. Наявні записи отримують `balanced`. Нова БД створюється одразу з цими обмеженнями через `schema.sql`. Узгодженість знімків свіжої та оновленої схем можна перевірити через `verify_schema.sql`.
 
-[Алгоритм персоналізованого маршруту](itinerary.md) описує профілі темпу, вікові обмеження, вечірні підказки, запуск CLI й збереження відвідувань. Номер 006 зарезервовано для майбутнього збереження рекомендацій і бюджету.
+[Алгоритм персоналізованого маршруту](itinerary.md) описує профілі темпу, вікові обмеження, вечірні підказки, запуск CLI й збереження відвідувань.
+
+## Автоматична генерація у Flask
+
+Після 001–005 один раз виконайте [міграцію 006](migrations/006_trip_plan_results.sql) у Query Tool pgAdmin до запуску нової версії застосунку. Таблиця `trip_plan_results` зберігає стан завдання і підсумок останньої успішної публікації. Міграція не запускає пошук і не змінює попередні маршрути. Після 006 застосуйте також [007](migrations/007_place_significance.sql). Нова база зі свіжого `schema.sql` уже має обидва оновлення.
+
+[Автоматична генерація подорожі](generation.md) описує порядок викликів, кешування, транзакції, захист від повторного запуску, обмеження та ручну перевірку.

@@ -14,6 +14,13 @@ class Config:
     DB_USER = os.getenv("DB_USER")
     DB_PASSWORD = os.getenv("DB_PASSWORD")
 
+    GEOAPIFY_API_KEY = os.getenv("GEOAPIFY_API_KEY")
+    SERPAPI_API_KEY = os.getenv("SERPAPI_API_KEY")
+    APISH_API_KEY = os.getenv("APISH_API_KEY")
+    PRIAMUI_API_CONTACT = os.getenv("PRIAMUI_API_CONTACT")
+    # Додатковий пошук значущих місць через Wikidata Query Service. "0" вимикає його.
+    PRIAMUI_WIKIDATA_DISCOVERY = os.getenv("PRIAMUI_WIKIDATA_DISCOVERY", "1")
+
     MAIL_SERVER = os.getenv("MAIL_SERVER")
     MAIL_PORT = int(os.getenv("MAIL_PORT", 587))
     MAIL_USE_TLS = os.getenv("MAIL_USE_TLS", "True").lower() == "true"

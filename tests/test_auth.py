@@ -51,6 +51,14 @@ class AuthTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["_user_id"] = self.user.get_id()
 
+    def test_unknown_page_shows_branded_ukrainian_404(self):
+        response = self.client.get("/no-such-page")
+        self.assertEqual(response.status_code, 404)
+        page = response.get_data(as_text=True)
+        self.assertIn("Такої сторінки немає.", page)
+        self.assertIn("На головну", page)
+        self.assertNotIn("Not Found", page)
+
     def test_registration_form(self):
         with app.test_request_context(method="POST", data={
             "name": "Мандрівник", "email": EMAIL,

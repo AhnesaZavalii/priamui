@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "trips/_components.html" import icon %}
+{% block title %}Мої подорожі{% endblock %}
+{% block body_class %}planner-page account-page{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/trip-list.js') }}"></script>
+{% endblock %}
+{% block content %}
+<div class="planner-shell motion-page">
+    {% include "trips/_header.html" %}
+    <div class="planner-messages">{% include "_messages.html" %}</div>
+    {% if cards %}
+        <div class="trips-head">
+            <h1>Мої подорожі</h1>
+            <a class="planner-button primary" href="{{ url_for('index') }}">{{ icon('plus') }} Нова подорож</a>
+        </div>
+        <div class="trip-grid">
+            {% for card in cards %}
+            <article class="trip-card" data-trip="{{ card.id }}" style="animation-delay: {{ loop.index0 * 50 }}ms">
+                <a class="trip-photo{% if not card.photo %} trip-no-photo{% endif %}" href="{{ url_for('trips.trip_result', trip_id=card.id) }}"
+                   aria-label="Відкрити подорож: {{ card.city }}">
+                    {% if card.photo %}<img loading="lazy" referrerpolicy="no-referrer" src="{{ card.photo }}" alt="">{% endif %}
+                    <span class="trip-status{% if card.attention %} warn{% endif %}">{{ card.status }}</span>
+                    <span class="trip-photo-title"><strong>{{ card.city }}</strong><span>{{ card.country }}</span></span>
+                </a>
+                <div class="trip-body">
+                    <ul class="trip-facts">
+                        <li>{{ icon('calendar-days') }} {{ card.dates }}</li>
+                        <li>{{ icon('clock') }} {{ card.duration }}</li>
+                        <li>{{ icon('users') }} {{ card.travelers }}</li>
+                    </ul>
+                    <div class="trip-actions">
+                        <a class="mini-button primary" href="{{ url_for('trips.trip_result', trip_id=card.id) }}">{{ icon('arrow-right') }} Відкрити</a>
+                        <a class="mini-button" href="{{ url_for('trips.edit_trip_form', trip_id=card.id) }}">{{ icon('sliders-horizontal') }} Редагувати</a>
+                        <button type="button" class="mini-button danger" data-delete data-trip="{{ card.id }}"
+                                data-city="{{ card.city }}" data-action="{{ url_for('trips.remove_trip', trip_id=card.id) }}">{{ icon('trash-2') }} Видалити</button>
+                    </div>
+                    {% if card.credit %}<details class="photo-credit"><summary>Джерело фото</summary>{{ card.credit }}</details>{% endif %}
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <section class="empty-trips" aria-labelledby="empty-title">
+            <span class="empty-art">{{ icon('luggage') }}</span>
+            <h1 id="empty-title">Валізи ще порожні?</h1>
+            <p>Ви ще не планували подорожей. Розкажіть, куди хочете вирушити, і ми складемо маршрут.</p>
+            <a class="planner-button primary" href="{{ url_for('index') }}">{{ icon('plane') }} Створити першу подорож</a>
+        </section>
+    {% endif %}
+</div>
+
+<dialog id="delete-dialog" class="confirm-dialog" aria-labelledby="delete-title">
+    <form method="post" id="delete-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <h2 id="delete-title">Видалити подорож?</h2>
+        <p id="delete-text"></p>
+        <div class="dialog-actions">
+            <button type="button" class="planner-button secondary" data-cancel>Скасувати</button>
+            <button type="submit" class="planner-button danger">Видалити</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}

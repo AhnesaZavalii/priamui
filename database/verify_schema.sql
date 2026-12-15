@@ -1,7 +1,8 @@
 -- Виконайте в обох базах з однаковим search_path, наприклад "$user", public.
 -- Експортуйте результат у CSV та порівняйте файли. Порядок рядків фіксований.
--- Міграція 005 додає рядки column для trip_preferences.travel_pace (DEFAULT balanced, NOT NULL)
--- та check для trip_preferences_travel_pace_check. Порівнюйте бази після застосування 005.
+-- Порівнюйте чисте розгортання з базою після міграцій 001–007.
+-- Знімок враховує travel_pace, обчислювані напрямки trip_plan_results і складені ключі пропозицій.
+-- Міграція 007 також додає ознаки places, зв’язки nearby_places та place_search_cache.
 WITH tables AS (
     SELECT c.oid, c.relname AS table_name
     FROM pg_catalog.pg_class AS c
@@ -25,6 +26,7 @@ snapshot AS (
            pg_catalog.jsonb_build_object(
                'type', pg_catalog.format_type(a.atttypid, a.atttypmod),
                'default', pg_catalog.pg_get_expr(d.adbin, d.adrelid),
+               'generated', a.attgenerated,
                'not_null', a.attnotnull,
                'identity', CASE a.attidentity
                    WHEN 'a' THEN 'ALWAYS'

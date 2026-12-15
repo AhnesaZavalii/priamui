@@ -8,6 +8,7 @@ from config import Config
 from extensions import mail
 from services.token_service import generate_verification_token
 from services.token_service import generate_reset_token
+from services.token_service import generate_email_change_token
 
 
 def send_message(message):
@@ -81,4 +82,30 @@ def send_password_reset_email(user):
     )
 
     add_html_content(message, "email/reset_password.html", user.name, reset_url)
+    send_message(message)
+
+
+def send_email_change_email(user, new_email):
+    """Лист із підтвердженням надсилається на нову адресу. Стара діє, доки посилання не відкрито."""
+    token = generate_email_change_token(user, new_email)
+    confirm_url = f"{Config.APP_URL}/profile/confirm-email/{token}"
+
+    message = Message(
+        subject="Підтвердження нової пошти — Priamui",
+        recipients=[new_email]
+    )
+
+    message.body = (
+        f"Привіт, {user.name}!\n\n"
+        "Ви змінюєте електронну адресу акаунта в Priamui. "
+        "Щоб підтвердити нову адресу, перейдіть за посиланням:\n\n"
+        f"{confirm_url}\n\n"
+        "Посилання дійсне протягом 24 годин.\n\n"
+        "Якщо ви не змінювали пошту, можете проігнорувати цей лист: "
+        "доки посилання не відкрито, діє попередня адреса.\n\n"
+        "До зустрічі,\n"
+        "Команда Priamui"
+    )
+
+    add_html_content(message, "email/change_email.html", user.name, confirm_url)
     send_message(message)

@@ -1,4 +1,5 @@
 from datetime import date
+from uuid import uuid4
 
 from flask import Flask, render_template, redirect, url_for
 from flask_login import LoginManager, login_required, current_user
@@ -9,7 +10,9 @@ from config import Config
 from forms import CURRENCIES, MAX_TRAVELERS, MAX_TRIP_DAYS, LogoutForm
 from trip_models import DEFAULT_TRAVEL_PACE, TRAVEL_PACES
 from routes.auth import auth
-from routes.trips import trips
+from routes.profile import profile
+from services.avatar_service import avatar_version
+from routes.trips import generation_repository, planner_page, trips
 from repositories.user_repository import get_user_by_id
 import hmac
 from services.token_service import password_fingerprint
@@ -22,17 +25,26 @@ if not app.secret_key or not app.secret_key.strip():
 mail.init_app(app)
 
 
+def error_page(title, text):
+    return render_template("error.html", title=title, text=text)
+
+
 @app.errorhandler(DatabaseError)
 def handle_database_error(error):
     app.logger.error("Database operation failed (%s)", type(error).__name__)
-    return "Сервіс тимчасово недоступний. Спробуйте пізніше.", 503
+    return error_page("Сервіс тимчасово недоступний.", "Спробуйте пізніше."), 503
 
 csrf = CSRFProtect(app)
 
 
 @app.errorhandler(CSRFError)
 def handle_csrf_error(error):
-    return "Оновіть сторінку та спробуйте ще раз.", 400
+    return error_page("Оновіть сторінку та спробуйте ще раз.", "Сесія форми застаріла."), 400
+
+
+@app.errorhandler(404)
+def handle_not_found(error):
+    return error_page("Такої сторінки немає.", "Можливо, посилання застаріло або містить помилку."), 404
 
 
 login_manager = LoginManager()
@@ -73,6 +85,19 @@ def load_user(session_id):
 
 app.register_blueprint(auth)
 app.register_blueprint(trips)
+app.register_blueprint(profile)
+
+
+@app.context_processor
+def inject_avatar():
+    """Адреса фото профілю для шапки й сторінки профілю (None, якщо фото не обрано)."""
+    try:
+        if not getattr(current_user, "is_authenticated", False):
+            return {"user_avatar": None}
+        version = avatar_version(current_user.id)
+    except DatabaseError:  # сторінка помилки не повинна падати разом із БД
+        return {"user_avatar": None}
+    return {"user_avatar": url_for("profile.avatar", v=version) if version else None}
 
 
 @app.route("/")
@@ -82,17 +107,9 @@ def index():
     if not current_user.is_verified:
         return redirect(url_for("auth.verification_required"))
 
-    return render_template(
-        "index.html",
-        logout_form=LogoutForm(),
-        currencies=CURRENCIES,
-        travel_paces=TRAVEL_PACES.values(),
-        default_travel_pace=DEFAULT_TRAVEL_PACE,
-        max_travelers=MAX_TRAVELERS,
-        max_days=MAX_TRIP_DAYS,
-        today=date.today().isoformat(),
-    )
+    return planner_page()
 
 
 if __name__ == "__main__":
+    generation_repository().recover()
     app.run(debug=app.debug)

@@ -1,3 +1,4 @@
+from collections import Counter
 from contextlib import redirect_stdout
 from datetime import date, datetime, timedelta, timezone
 from io import StringIO
@@ -16,7 +17,8 @@ from services.overpass_service import (
     osm_place, probe_overpass,
 )
 from services.pageviews_service import english_article, fetch_views, previous_months
-from services.place_service import ImportReport, collect_places, route_rank
+from services.place_service import ImportReport, collect_places, merge_discovery, route_rank
+from services.wikidata_discovery_service import Candidate, candidate_place
 from services.tourism_http import REQUEST_LIMIT, SourceError, TourismHTTP
 from services.wikidata_service import ImageDiagnostics, fetch_entities, fetch_images, parse_image
 
@@ -574,6 +576,60 @@ class PlaceRepositoryTests(unittest.TestCase):
         self.assertEqual(actual["node:10"].description, "Old description")
         self.assertEqual(actual["node:10"].popularity_views, 30)
         self.assertNotIn("relation:14", actual)
+
+    def wikidata_place(self, identifier, city_id, **options):
+        item = Candidate(identifier, 48.86, 2.36, 70, {"landmark"}, "landmarks", options.pop("nearby", False),
+                         name_en="Seine Tower", countries={"fr"}, heritage=True)
+        place = candidate_place(item, NOW)
+        place.city_id = city_id
+        for key, value in options.items():
+            setattr(place, key, value)
+        return place
+
+    def test_wikidata_place_is_stored_once_and_reimport_keeps_id_and_metadata(self):
+        self.repository.save(self.city_id, [self.wikidata_place("Q7701", self.city_id)], now=NOW)
+        with psycopg.connect(DSN) as connection:
+            first = connection.execute("SELECT id FROM places WHERE external_id='wd:Q7701'").fetchall()
+        self.repository.save(self.city_id, [self.wikidata_place("Q7701", self.city_id)], now=NOW)
+        with psycopg.connect(DSN) as connection:
+            rows = connection.execute("""
+                SELECT id, source, wikidata_id, tourist_type, tourism_metadata->>'sitelinks'
+                FROM places WHERE external_id='wd:Q7701'
+            """).fetchall()
+        self.assertEqual(rows, [(first[0][0], "wikidata", "Q7701", "landmark", "70")])
+        loaded = {item.external_id: item for item in self.repository.load(self.city_id)}
+        self.assertEqual(loaded["wd:Q7701"].discovery_source, "wikidata")
+
+    def test_wikidata_candidate_merges_into_existing_geoapify_row_by_qid(self):
+        existing = place(number=7702, categories={1}, wikidata_id="Q7702", discovery_source="geoapify")
+        self.repository.save(self.city_id, [existing], now=NOW)
+        cached = self.repository.load(self.city_id)
+        merged = merge_discovery([self.wikidata_place("Q7702", self.city_id)], cached, NOW, Counter())
+        self.repository.save(self.city_id, merged, now=NOW)
+        with psycopg.connect(DSN) as connection:
+            rows = connection.execute("""
+                SELECT external_id, source, tourism_metadata->>'sitelinks'
+                FROM places WHERE wikidata_id='Q7702'
+            """).fetchall()
+        self.assertEqual(rows, [("node:7702", "osm", "70")])
+
+    def test_wikidata_place_in_neighbouring_city_is_linked_through_nearby_places(self):
+        with psycopg.connect(DSN) as connection:
+            country_id = connection.execute("SELECT country_id FROM cities WHERE id=%s",
+                                            (self.city_id,)).fetchone()[0]
+            neighbour = connection.execute("""
+                INSERT INTO cities (name, country_id, latitude, longitude) VALUES ('Neighbour', %s, 49.1, 2.4)
+                RETURNING id
+            """, (country_id,)).fetchone()[0]
+        item = self.wikidata_place("Q7703", neighbour, distance_m=25_000, nearby=True)
+        self.repository.save(self.city_id, [item], now=NOW)
+        with psycopg.connect(DSN) as connection:
+            rows = connection.execute("""
+                SELECT p.city_id, n.destination_id, n.distance_m FROM places p
+                JOIN nearby_places n ON n.place_id = p.id WHERE p.external_id = 'wd:Q7703'
+            """).fetchall()
+        self.assertEqual(rows, [(neighbour, self.city_id, 25_000)])
+        self.assertIn("wd:Q7703", {item.external_id for item in self.repository.load(self.city_id)})
 
     def test_transaction_rolls_back_when_category_insert_fails(self):
         places = [place(number=100, categories={1}), place(number=101, categories={999})]

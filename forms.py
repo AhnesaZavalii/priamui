@@ -122,6 +122,70 @@ class ResetPasswordForm(FlaskForm):
     submit = SubmitField("Змінити пароль")
 
 
+class ProfileNameForm(FlaskForm):
+
+    name = StringField(
+        "Ім'я",
+        validators=[
+            DataRequired(message="Введіть своє ім'я"),
+            Length(min=2, max=100, message="Ім’я має містити від 2 до 100 символів")
+        ]
+    )
+
+    submit = SubmitField("Зберегти ім’я")
+
+
+class ProfileEmailForm(FlaskForm):
+
+    email = StringField(
+        "Нова електронна пошта",
+        validators=[
+            DataRequired(message="Введіть нову електронну пошту"),
+            Email(message="Некоректна електронна пошта"),
+            Length(max=255, message="Адреса має містити до 255 символів")
+        ]
+    )
+
+    email_password = PasswordField(
+        "Поточний пароль",
+        validators=[
+            DataRequired(message="Введіть поточний пароль"),
+            Length(max=128, message="Пароль має містити до 128 символів")
+        ]
+    )
+
+    submit = SubmitField("Надіслати лист для підтвердження")
+
+
+class ProfilePasswordForm(FlaskForm):
+
+    current_password = PasswordField(
+        "Поточний пароль",
+        validators=[
+            DataRequired(message="Введіть поточний пароль"),
+            Length(max=128, message="Пароль має містити до 128 символів")
+        ]
+    )
+
+    password = PasswordField(
+        "Новий пароль",
+        validators=[
+            DataRequired(message="Введіть новий пароль"),
+            Length(min=8, max=128, message="Пароль має містити від 8 до 128 символів")
+        ]
+    )
+
+    confirm_password = PasswordField(
+        "Підтвердження нового пароля",
+        validators=[
+            DataRequired(message="Підтвердьте новий пароль"),
+            EqualTo("password", message="Паролі не збігаються")
+        ]
+    )
+
+    submit = SubmitField("Змінити пароль")
+
+
 CURRENCIES = ("UAH", "EUR", "USD", "GBP", "PLN", "CZK", "CHF")
 TRANSPORT_TYPES = ("flight", "bus", "train")
 MAX_TRAVELERS = 20
@@ -210,3 +274,7 @@ class TripForm(FlaskForm):
                 and not self.children.errors):
             self.children.errors.append(f"У подорожі може бути до {MAX_TRAVELERS} мандрівників.")
         return not self.errors
+
+
+class AvatarForm(FlaskForm):
+    """Лише захист CSRF: сам файл читається з request.files."""

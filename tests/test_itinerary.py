@@ -20,7 +20,9 @@ END = date(2026, 12, 23)
 
 
 def place(number, category=1, latitude=48.85, longitude=2.35, **kwargs):
-    return dict(id=number, city_id=1, name=f"Place {number}", latitude=latitude, longitude=longitude,
+    # У тестах часу та бюджету задаємо конкретний тип замість безіменної широкої категорії.
+    kind = {1: "Tower", 3: "Museum", 4: "Park"}.get(category, "Place")
+    return dict(id=number, city_id=1, name=f"{kind} {number}", latitude=latitude, longitude=longitude,
                 category_ids=[category], category_names=[f"Category {category}"],
                 **kwargs)
 
@@ -71,10 +73,26 @@ class ItineraryTests(unittest.TestCase):
         plan = generate(data, reserve=Decimal(5))
         self.assertTrue(plan.visits)
         self.assertNotIn(1, [v.place["id"] for v in plan.visits])
-        self.assertTrue(any(v.cost.value is None for v in plan.visits))
-        self.assertEqual(plan.remaining, Decimal(20))
+        # Безкоштовний вхід з OSM — відомий, решта цін — позначені оцінки за типом місця, а не нулі без пояснення.
+        by_id = {v.place["id"]: v.cost for v in plan.visits}
+        self.assertEqual((by_id[2].state, by_id[2].value), ("відомо", Decimal(0)))
+        self.assertTrue(all(cost.note.startswith("Вхід:") for cost in by_id.values()))
+        # Один день: харчування 70 і місцевий транспорт 16 EUR для двох дорослих входять у витрати.
+        self.assertEqual(plan.remaining, Decimal(20) - Decimal(86))
         self.assertIsNone(plan.hotel)
         self.assertIsNone(plan.outbound)
+
+    def test_travel_note_names_where_the_road_starts(self):
+        data = snapshot(end_date=START, category_ids=[1])
+        data["places"] = [place(1, 1, longitude=2.30), place(2, 1, longitude=2.33)]
+        for place_row in data["places"]:
+            place_row.update(popularity_views=200000, wikidata_id=f"Q{place_row['id']}")
+        plan = generate(data)
+        notes = [row[-1] for row in ItineraryRepository.validated_rows(data, plan)]
+        self.assertGreaterEqual(len(notes), 2)
+        self.assertIn("Дорога від центру міста:", notes[0])
+        self.assertIn("Дорога від попереднього місця:", notes[1])
+        self.assertFalse(any("Дорога до місця" in note for note in notes))
 
     def test_overnight_arrival_manual_choices_hotel_dates_and_after_date_return(self):
         data = snapshot(modes=["train"], child_ages=[5, 12], need_accommodation=True, rooms_count=2)
@@ -128,7 +146,7 @@ class ItineraryTests(unittest.TestCase):
                              homeward(price=Decimal(100), currency="USD")]
         data["places"] = [place(1, fee="no")]
         plan = generate(data)
-        self.assertEqual(plan.remaining, Decimal(-10))
+        self.assertEqual(plan.remaining, Decimal(-10) - 3 * Decimal(86))
         self.assertEqual(plan.totals["відомо"], Decimal(80))
         self.assertTrue(any(cost.currency == "USD" for cost in plan.unresolved))
         self.assertTrue(any("перевищують бюджет" in warning for warning in plan.warnings))
@@ -171,7 +189,9 @@ class ItineraryTests(unittest.TestCase):
         plan = generate(data)
         self.assertEqual(plan.days[0].anchor, "Royal Tower")
         self.assertEqual(plan.visits[0].place["id"], 1)
-        self.assertIsNone(plan.visits[0].cost.value)
+        # Пам’ятка без даних про вхід: орієнтовно безкоштовна, і це чітко позначено.
+        self.assertEqual(plan.visits[0].cost.state, "орієнтовно")
+        self.assertIn("зазвичай безкоштовно", plan.visits[0].cost.note)
 
     def test_anchors_span_districts_companions_stay_nearby(self):
         data = snapshot(end_date=START + timedelta(days=2), category_ids=[1, 3, 4])
@@ -261,7 +281,8 @@ class ItineraryTests(unittest.TestCase):
                           hotel(2, total_price=Decimal(65))]
         plan = generate(data)
         self.assertEqual((plan.outbound["id"], plan.hotel["id"]), (3, 2))
-        self.assertEqual(plan.remaining, Decimal(10))
+        # Мінус харчування (70 EUR/день) і транспорт (16 EUR/день) для двох дорослих за три дні.
+        self.assertEqual(plan.remaining, Decimal(10) - 3 * Decimal(86))
 
 
 class TravelPaceTests(unittest.TestCase):
@@ -427,7 +448,7 @@ class ItineraryDatabaseTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             self.trip = conn.execute("""
                 INSERT INTO trips(user_id,city_id,start_date,end_date,budget,currency)
-                VALUES (%s,%s,%s,%s,100,'EUR') RETURNING id
+                VALUES (%s,%s,%s,%s,1000,'EUR') RETURNING id
             """, (self.user, self.city, START, END)).fetchone()[0]
             conn.execute("INSERT INTO travelers(trip_id,traveler_type) VALUES (%s,'adult')", (self.trip,))
 

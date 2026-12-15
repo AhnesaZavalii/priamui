@@ -1,0 +1,56 @@
+/* Повноекранний шар очікування: фірмовий градієнт Priamui і літачок на пунктирній траєкторії. */
+
+@view-transition { navigation: auto; }
+
+.loading-overlay {
+    position: fixed; z-index: 1000; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.25rem;
+    padding: 1.5rem; overflow: hidden; text-align: center; color: var(--text);
+    background: linear-gradient(120deg, var(--gradient-yellow), var(--gradient-pink), var(--gradient-violet), var(--gradient-pink));
+    background-size: 300% 300%; opacity: 0; transition: opacity .35s ease;
+    animation: loading-shift 12s ease-in-out infinite;
+}
+.loading-overlay.is-visible { opacity: 1; }
+.loading-logo { position: absolute; top: 1.25rem; left: 50%; width: 9.5rem; transform: translateX(-50%); }
+
+.loading-scene { position: relative; width: 420px; height: 180px; max-width: none; scale: min(1, calc((100vw - 3rem) / 420px)); }
+.loading-scene svg { position: absolute; inset: 0; overflow: visible; }
+.loading-trail {
+    fill: none; stroke: rgba(57, 45, 66, .55); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 2 12;
+    animation: loading-dash 1.4s linear infinite;
+}
+.loading-plane {
+    position: absolute; top: 0; left: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; background: var(--text);
+    mask: url("../icons/plane.svg") center / contain no-repeat; -webkit-mask: url("../icons/plane.svg") center / contain no-repeat;
+    offset-path: path("M10 150 C 90 20, 190 210, 290 80 S 390 40, 410 20"); offset-rotate: auto 45deg;
+    animation: loading-fly 3.6s ease-in-out infinite;
+}
+
+.loading-message {
+    min-height: 2.25rem; margin: 0; font-size: clamp(1.375rem, 4.5vw, 2rem); font-weight: 700; line-height: 1.2;
+    text-wrap: balance; transition: opacity .22s ease, transform .22s ease;
+}
+.loading-message.is-changing { opacity: 0; transform: translateY(8px); }
+.loading-note { margin: 0; color: var(--muted); font-size: .9375rem; }
+.loading-problem { display: grid; justify-items: center; gap: 1rem; max-width: 30rem; }
+.loading-problem[hidden], .loading-note[hidden], .loading-message[hidden] { display: none; }
+.loading-problem-text { margin: 0; font-size: 1.25rem; font-weight: 600; text-wrap: balance; }
+.loading-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .625rem; }
+.loading-actions form { display: contents; }
+.loading-overlay.has-problem .loading-plane { animation-play-state: paused; }
+.loading-overlay.is-ready .loading-message { opacity: 1; transform: none; }
+
+@keyframes loading-fly {
+    0% { offset-distance: 0%; opacity: 0; }
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes loading-dash { to { stroke-dashoffset: -28; } }
+@keyframes loading-shift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .loading-overlay { animation: none; transition: none; }
+    .loading-trail { animation: none; }
+    .loading-plane { animation: none; offset-distance: 50%; }
+    .loading-message { transition: none; }
+}

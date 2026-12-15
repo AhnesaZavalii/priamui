@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% from "trips/_components.html" import icon %}
+{% macro profile_field(field, autocomplete, input_type=none) %}
+    {% set attributes = {'autocomplete': autocomplete} %}
+    {% if input_type %}{% set _ = attributes.update({'type': input_type}) %}{% endif %}
+    {% if field.errors %}{% set _ = attributes.update({'aria-invalid': 'true'}) %}{% endif %}
+    <div class="planner-field">
+        {{ field.label }}
+        {{ field(**attributes) }}
+        {% for error in field.errors %}<p class="planner-error">{{ error }}</p>{% endfor %}
+    </div>
+{% endmacro %}
+{# Вікно зі зміною даних. Після помилки сервера воно відкривається знову, з повідомленнями всередині. #}
+{% macro modal(id, title, hint, action, submit_label, enctype=none) %}
+<dialog class="profile-dialog" id="dialog-{{ id }}" aria-labelledby="dialog-{{ id }}-title" {% if open_dialog == id %}data-open{% endif %}>
+    <form method="post" action="{{ action }}" {% if enctype %}enctype="{{ enctype }}"{% endif %} novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <header class="dialog-head">
+            <h2 id="dialog-{{ id }}-title">{{ title }}</h2>
+            <button class="dialog-close" type="button" data-close aria-label="Закрити">{{ icon('x') }}</button>
+        </header>
+        {% if hint %}<p class="planner-hint">{{ hint }}</p>{% endif %}
+        {% if open_dialog == id %}{% include "_messages.html" %}{% endif %}
+        {{ caller() }}
+        <div class="dialog-actions">
+            <button class="planner-button secondary" type="button" data-close>Скасувати</button>
+            <button class="planner-button primary" type="submit">{{ submit_label }}</button>
+        </div>
+    </form>
+</dialog>
+{% endmacro %}
+{# Адресу можна переносити перед «@», а не посеред домену. #}
+{% set wrapped_email = current_user.email | e | replace("@", "<wbr>@" | safe) %}
+{% block title %}Мій профіль{% endblock %}
+{% block body_class %}planner-page account-page{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
+<script src="{{ url_for('static', filename='js/profile.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<div class="planner-shell motion-page">
+    {% include "trips/_header.html" %}
+    <div class="planner-messages">{% if not open_dialog %}{% include "_messages.html" %}{% endif %}</div>
+
+    <div class="profile-panel">
+        <header class="profile-top">
+            <button class="account-avatar" type="button" data-open="dialog-avatar" aria-label="Змінити фото профілю">
+                {% if user_avatar %}<img src="{{ user_avatar }}" alt="">{% else %}<span aria-hidden="true">{{ current_user.name.strip()[:1] | upper }}</span>{% endif %}
+                <span class="avatar-edit" aria-hidden="true">{{ icon('camera') }}</span>
+            </button>
+            <h1>{{ current_user.name }}</h1>
+            <p class="profile-email">{{ wrapped_email }}</p>
+        </header>
+
+        <section class="profile-section-block" aria-labelledby="personal-heading">
+            <h2 id="personal-heading">Особисті дані</h2>
+            <ul class="profile-rows">
+                <li class="profile-row">
+                    <span class="row-icon">{{ icon('user-round') }}</span>
+                    <div class="row-text"><span class="row-label">Ім’я</span><strong>{{ current_user.name }}</strong></div>
+                    <button class="row-edit" type="button" data-open="dialog-name" aria-label="Змінити ім’я">{{ icon('pencil') }}</button>
+                </li>
+                <li class="profile-row">
+                    <span class="row-icon">{{ icon('mail') }}</span>
+                    <div class="row-text">
+                        <span class="row-label">Електронна пошта</span>
+                        <strong>{{ wrapped_email }}</strong>
+                        <span class="row-status {{ 'ok' if current_user.is_verified else 'warn' }}">
+                            {{ icon('circle-check' if current_user.is_verified else 'circle-alert') }}
+                            {{ 'Підтверджено' if current_user.is_verified else 'Не підтверджено' }}
+                        </span>
+                    </div>
+                    <button class="row-edit" type="button" data-open="dialog-email" aria-label="Змінити електронну пошту">{{ icon('pencil') }}</button>
+                </li>
+            </ul>
+        </section>
+
+        <section class="profile-section-block" aria-labelledby="security-heading">
+            <h2 id="security-heading">Безпека акаунта</h2>
+            <ul class="profile-rows">
+                <li class="profile-row">
+                    <span class="row-icon">{{ icon('lock-keyhole') }}</span>
+                    <div class="row-text"><span class="row-label">Пароль</span><strong>••••••••</strong></div>
+                    <button class="row-edit" type="button" data-open="dialog-password" aria-label="Змінити пароль">{{ icon('pencil') }}</button>
+                </li>
+            </ul>
+        </section>
+
+        <footer class="profile-footer">
+            <a class="planner-button secondary" href="{{ url_for('trips.trip_list') }}">{{ icon('luggage') }} Мої подорожі</a>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+                {{ logout_form.hidden_tag() }}
+                <button class="planner-button secondary logout-button" type="submit">{{ icon('log-out') }} Вийти з акаунта</button>
+            </form>
+        </footer>
+    </div>
+</div>
+
+{% call modal('avatar', 'Фото профілю', 'Фото можна обрати з пристрою: воно стане круглим і буде видно лише вам.', url_for('profile.change_avatar'), 'Зберегти', 'multipart/form-data') %}
+    <div class="avatar-picker">
+        <span class="account-avatar avatar-preview" data-preview data-initial="{{ current_user.name.strip()[:1] | upper }}">
+            {% if user_avatar %}<img src="{{ user_avatar }}" alt="">{% else %}<span>{{ current_user.name.strip()[:1] | upper }}</span>{% endif %}
+        </span>
+        <div class="avatar-picker-actions">
+            <label class="planner-button secondary" for="avatar-file">{{ icon('camera') }} Обрати фото</label>
+            <input class="visually-hidden" id="avatar-file" type="file" name="avatar" accept="image/jpeg,image/png,image/webp">
+            {% if user_avatar %}<button class="planner-button secondary" type="submit" formaction="{{ url_for('profile.remove_avatar') }}" formnovalidate>{{ icon('trash-2') }} Видалити фото</button>{% endif %}
+        </div>
+        <p class="planner-error" data-avatar-error hidden></p>
+    </div>
+{% endcall %}
+
+{% call modal('name', 'Зміна імені', none, url_for('profile.change_name'), 'Зберегти') %}
+    {{ profile_field(name_form.name, 'name') }}
+{% endcall %}
+
+{% call modal('email', 'Зміна електронної пошти', 'Ми надішлемо лист на нову адресу. Доки її не підтверджено, діє поточна пошта.', url_for('profile.change_email'), 'Надіслати лист') %}
+    {{ profile_field(email_form.email, 'email', 'email') }}
+    {{ profile_field(email_form.email_password, 'current-password') }}
+{% endcall %}
+
+{% call modal('password', 'Зміна пароля', 'Після зміни на інших пристроях доведеться увійти заново.', url_for('profile.change_password'), 'Змінити пароль') %}
+    {{ profile_field(password_form.current_password, 'current-password') }}
+    {{ profile_field(password_form.password, 'new-password') }}
+    {{ profile_field(password_form.confirm_password, 'new-password') }}
+{% endcall %}
+{% endblock %}

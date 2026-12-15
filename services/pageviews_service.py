@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import timedelta, timezone
 from urllib.parse import quote, unquote, urlsplit
 
 from services.tourism_http import SourceError, web_url
@@ -28,7 +28,11 @@ def english_article(value):
 
 
 def needs_views(updated, today):
-    return updated is None or (updated.year, updated.month) != (today.year, today.month)
+    if updated is None:
+        return True
+    if updated.tzinfo:
+        updated = updated.astimezone(timezone.utc)
+    return (updated.year, updated.month) != (today.year, today.month)
 
 
 def fetch_views(http, article, today, *, retry=True):

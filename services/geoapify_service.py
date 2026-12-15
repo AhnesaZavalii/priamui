@@ -8,10 +8,12 @@ from services.tourism_http import SourceError, clean_text, web_url
 
 ENDPOINT = "https://api.geoapify.com/v2/places"
 DEFAULT_RADIUS = 6000
+NEARBY_RADIUS = 50000
+SEARCH_VERSION = 2
 CATEGORY_KEYS = {
     1: ("tourism.sights", "tourism.attraction", "heritage"),
     2: ("tourism.sights.archaeological_site", "tourism.sights.castle", "tourism.sights.building",
-        "tourism.sights.fort", "tourism.sights.memorial", "tourism.sights.place_of_worship",
+        "tourism.sights.fort", "tourism.sights.manor", "tourism.sights.memorial", "tourism.sights.place_of_worship",
         "tourism.sights.ruines", "heritage"),
     3: ("entertainment.museum", "entertainment.culture", "tourism.attraction.artwork"),
     4: ("leisure.park", "natural.protected_area", "natural.mountain.peak"),
@@ -35,6 +37,14 @@ SEARCH_GROUPS = (
     (CATEGORY_KEYS[7], 40),
     (CATEGORY_KEYS[8] + CATEGORY_KEYS[10], 40),
     (CATEGORY_KEYS[11], 40),
+    (("entertainment.museum",), 40),
+    (("tourism.sights.place_of_worship.cathedral", "tourism.sights.tower", "tourism.sights.city_gate"), 40),
+)
+NEARBY_GROUPS = (
+    (("entertainment.theme_park", "entertainment.water_park"), 20),
+    (("entertainment.zoo", "entertainment.aquarium"), 20),
+    (("tourism.sights.castle", "tourism.sights.manor", "tourism.sights.fort",
+      "tourism.sights.archaeological_site"), 40),
 )
 OSM_TYPES = {"n": "node", "node": "node", "w": "way", "way": "way", "r": "relation", "relation": "relation"}
 
@@ -167,12 +177,23 @@ def parse_feature(feature, expected_country):
         website_url=web_url(props.get("website")) or web_url(raw.get("contact:website")) or web_url(raw.get("website")),
         wikidata_id=wikidata, wikipedia=wikipedia, discovery_source="geoapify",
         name_uk=bool(uk_name), relevance=relevance,
+        tourism_metadata={
+            "categories": sorted(set(categories)),
+            "tags": {key: raw[key] for key in ("tourism", "building", "historic", "leisure", "amenity",
+                                             "castle_type", "place", "highway", "tunnel", "dog", "office",
+                                             "government", "destroyed", "razed", "permanently_closed")
+                     if isinstance(raw.get(key), str) and len(raw[key]) <= 80},
+            "city": clean_text(props.get("city"), 150) or clean_text(raw.get("addr:city"), 150),
+            "country": country_code(props.get("country_code")),
+            "heritage": bool(heritage), "importance": importance, "notable_visits": bool(notable_visits),
+        },
     )
 
 
-def request_features(http, latitude, longitude, country, radius, api_key, categories, limit):
-    if not valid_coordinates(latitude, longitude) or type(radius) is not int or not 100 <= radius <= 20_000:
-        raise ValueError("Радіус Geoapify має бути від 100 до 20000 м, а координати — коректними.")
+def request_features(http, latitude, longitude, country, radius, api_key, categories, limit, *, nearby=False):
+    maximum = NEARBY_RADIUS if nearby else 20_000
+    if not valid_coordinates(latitude, longitude) or type(radius) is not int or not 100 <= radius <= maximum:
+        raise ValueError(f"Радіус Geoapify має бути від 100 до {maximum} м, а координати — коректними.")
     country = country_code(country)
     if not country:
         raise ValueError("Для Geoapify потрібен дволітерний код країни.")
@@ -194,14 +215,17 @@ def probe_geoapify(http, latitude, longitude, country, radius, api_key):
     return len(request_features(http, latitude, longitude, country, radius, api_key, ("tourism.sights",), 1))
 
 
-def fetch_places(http, latitude, longitude, country, radius, api_key):
+def fetch_places(http, latitude, longitude, country, radius, api_key, *, nearby_radius=0):
     counts = Counter(received=0, geoapify_credits=0)
     places = []
-    for index, (categories, limit) in enumerate(SEARCH_GROUPS):
+    groups = SEARCH_GROUPS + (NEARBY_GROUPS if nearby_radius else ())
+    for index, (categories, limit) in enumerate(groups):
+        nearby = index >= len(SEARCH_GROUPS)
         if index:
             http.pause(.25)
         try:
-            features = request_features(http, latitude, longitude, country, radius, api_key, categories, limit)
+            features = request_features(http, latitude, longitude, country, nearby_radius if nearby else radius,
+                                        api_key, categories, limit, nearby=nearby)
         except SourceError as error:
             # Попередні групи можуть бути оплачені, але неповну вибірку не зберігаємо.
             raise GeoapifyError(str(error), counts) from None
@@ -213,6 +237,8 @@ def fetch_places(http, latitude, longitude, country, radius, api_key):
             if place is None:
                 counts["skipped"] += 1
             else:
+                if nearby:
+                    place.tourism_metadata["regional_search"] = True
                 places.append(place)
     return places, counts
 

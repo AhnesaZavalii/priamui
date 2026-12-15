@@ -1,10 +1,12 @@
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 import re
 from unicodedata import normalize
 from urllib.parse import urlsplit
 
 from services.overpass_service import qid, wikipedia_url
+from services.place_quality import GONE, GOVERNMENT_USE, RESIDENCE
 from services.tourism_http import SourceError, clean_text, web_url
 
 
@@ -70,18 +72,43 @@ def image_options(entity):
     return tuple(result)
 
 
-def parse_entity(entity):
+def parse_entity(entity, *, include_languages=False):
     sitelinks = object_dict(entity.get("sitelinks"))
     wikipedia = None
-    for language in ("en", "uk"):
-        title = object_dict(sitelinks.get(language + "wiki")).get("title")
-        wikipedia = wikipedia_url(language, title)
+    articles = {key[:-4]: link["title"] for key, link in sitelinks.items()
+                if re.fullmatch(r"[a-z]{2,3}(?:_[a-z0-9]+)*wiki", key)
+                and clean_text(object_dict(link).get("title"), 500)}
+    for language in dict.fromkeys(("en", "uk", *sorted(articles))):
+        wikipedia = wikipedia_url(language.replace("_", "-"), articles.get(language))
         if wikipedia:
             break
     files = image_options(entity)
     ukrainian = localized(entity, "descriptions", 1000, ("uk",))
     english = localized(entity, "descriptions", 1000, ("en",))
+    # Перевіряємо завершення існування самої сутності, а не, наприклад, строк повноважень її директора.
+    today = datetime.now(timezone.utc).date().isoformat()
+    ended = any(
+        isinstance(stamp, str) and re.fullmatch(r"\+\d{4}-\d{2}-\d{2}T.*", stamp) and stamp[1:11] <= today
+        for prop in ("P576", "P3999", "P582") for value in claim_values(entity, prop)
+        for stamp in [object_dict(value).get("time")]
+    )
+    descriptions = [text for text in (ukrainian, english) if text]
+    ended = ended or any(GONE.search(text) for text in descriptions)
+    residence = (any(object_dict(value).get("id") == "Q481289"
+                     for prop in ("P31", "P366") for value in claim_values(entity, prop))
+                 or any(RESIDENCE.search(text) for text in descriptions))
+    # Зв’язки комплексу вже є у claims. Окремий запит до Wikidata не потрібен.
+    relations = {}
+    for prop, key in (("P361", "part_of"), ("P527", "has_parts")):
+        ids = {qid(object_dict(value).get("id")) for value in claim_values(entity, prop)} - {None}
+        if ids:
+            relations[key] = sorted(ids)
     return {
+        **relations,
+        **({"ended": True} if ended else {}),
+        **({"official_residence": True} if residence else {}),
+        **({"government_use": True} if any(GOVERNMENT_USE.search(t) for t in descriptions) else {}),
+        **({"languages": len(articles)} if include_languages else {}),
         "name": localized(entity, "labels", 255),
         "name_uk": localized(entity, "labels", 255, ("uk",)),
         "description": ukrainian or english,
@@ -92,7 +119,7 @@ def parse_entity(entity):
     }
 
 
-def fetch_entities(http, ids):
+def fetch_entities(http, ids, *, include_languages=False):
     ids = list(dict.fromkeys(filter(qid, ids)))
     if not ids:
         return {}
@@ -101,12 +128,12 @@ def fetch_entities(http, ids):
     data = http.json("GET", WIKIDATA, params={
         "action": "wbgetentities", "ids": "|".join(ids),
         "props": "labels|descriptions|claims|sitelinks", "languages": "uk|en",
-        "sitefilter": "ukwiki|enwiki", "format": "json",
+        "format": "json",
     })
     entities = data.get("entities")
     if not isinstance(entities, dict):
         raise SourceError("Wikidata не повернула словник entities.")
-    return {identifier: parse_entity(entity) for identifier in ids
+    return {identifier: parse_entity(entity, include_languages=include_languages) for identifier in ids
             if (entity := object_dict(entities.get(identifier))) and "missing" not in entity}
 
 

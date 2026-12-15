@@ -21,11 +21,16 @@ class SourceError(Exception):
 OVERPASS_RETRY_STATUSES = (502, 503, 504)
 PROJECT_URL = "https://github.com/AhnesaZavalii/priamui"
 REQUEST_LIMIT = 48
+# Запуск із Geoapify, WDQS і збагаченням потребує більшого загального бюджету.
+WIKIDATA_REQUEST_LIMIT = 72
 SERVICES = {
     "api.geoapify.com": "Geoapify",
+    "query.wikidata.org": "WDQS",
     "www.wikidata.org": "Wikidata",
     "commons.wikimedia.org": "Wikimedia Commons",
     "wikimedia.org": "Pageviews",
+    "en.wikipedia.org": "Wikipedia",
+    "uk.wikipedia.org": "Wikipedia",
 }
 
 
@@ -71,7 +76,7 @@ def web_url(value, hosts=None):
 
 
 class TourismHTTP:
-    def __init__(self, contact, *, session=None, pause=sleep):
+    def __init__(self, contact, *, session=None, pause=sleep, limit=REQUEST_LIMIT):
         if not re.fullmatch(r"[\x21-\x27\x2a-\x7e]{5,200}", contact) or not (
             contact.startswith("https://") or "@" in contact
         ):
@@ -85,10 +90,11 @@ class TourismHTTP:
         self.request_count = 0
         self.request_counts = Counter()
         self.overpass_attempts = []
+        self.limit = limit
 
     @property
     def remaining_requests(self):
-        return REQUEST_LIMIT - self.request_count
+        return self.limit - self.request_count
 
     def json(self, method, url, *, missing_ok=False, overpass_group=None, timeout=(5, 30),
              retry=True, **kwargs):
@@ -104,7 +110,7 @@ class TourismHTTP:
         service = "Overpass" if overpass_group is not None else SERVICES.get(urlsplit(url).hostname, "Інші")
         for attempt in range(2):
             if self.remaining_requests <= 0:
-                raise SourceError(f"Досягнуто ліміту {REQUEST_LIMIT} HTTP-запитів.")
+                raise SourceError(f"Досягнуто ліміту {self.limit} HTTP-запитів.")
             self.request_count += 1
             self.request_counts[service] += 1
             started = monotonic()

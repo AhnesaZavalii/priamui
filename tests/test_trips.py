@@ -170,6 +170,7 @@ class PlannerDatabaseTests(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(patch.dict(app.config, {"TESTING": True}))
+        self.enqueue = self.enterContext(patch("routes.trips.enqueue"))
         self.app_lookup = self.enterContext(patch("app.get_user_by_id"))
         self.enterContext(patch("repositories.location_repository.get_connection", self.connection))
         self.enterContext(patch("repositories.trip_repository.get_connection", self.connection))

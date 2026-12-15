@@ -130,3 +130,48 @@ def update_user_password(
             ))
 
             return cursor.rowcount > 0
+
+
+def update_user_name(user_id, name):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                UPDATE users SET name = %s WHERE id = %s;
+            """, (name, user_id))
+
+            return cursor.rowcount > 0
+
+
+# Умова зі старою адресою не дає застосувати посилання, видане для іншої пошти.
+# Нова адреса вже підтверджена листом, тому акаунт лишається підтвердженим.
+def update_user_email(user_id, old_email, new_email):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                UPDATE users
+                SET email = %s,
+                    is_verified = TRUE,
+                    verified_at = COALESCE(verified_at, CURRENT_TIMESTAMP)
+                WHERE id = %s
+                  AND email = %s;
+            """, (new_email, user_id, old_email))
+
+            return cursor.rowcount > 0
+
+
+# Той самий інтервал, що й для листа підтвердження, щоб не розсилати листи без обмежень.
+def reserve_email_change(user_id):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                UPDATE users
+                SET verification_sent_at = CURRENT_TIMESTAMP
+                WHERE id = %s
+                  AND (
+                      verification_sent_at IS NULL
+                      OR verification_sent_at <=
+                          CURRENT_TIMESTAMP - make_interval(secs => %s)
+                  );
+            """, (user_id, VERIFICATION_COOLDOWN_SECONDS))
+
+            return cursor.rowcount > 0

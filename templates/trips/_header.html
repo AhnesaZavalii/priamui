@@ -5,23 +5,23 @@
         <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="Priamui">
     </a>
     <nav class="planner-nav" aria-label="Меню подорожей">
-        <span class="planner-unavailable" aria-disabled="true">{{ icon('luggage') }} Мої подорожі</span>
+        <a class="planner-unavailable planner-link" href="{{ url_for('trips.trip_list') }}">{{ icon('luggage') }} Мої подорожі</a>
         <details class="planner-profile">
             <summary aria-label="Меню профілю">
-                <span class="profile-avatar" aria-hidden="true">{{ initial }}</span>
+                <span class="profile-avatar" aria-hidden="true">{% if user_avatar %}<img src="{{ user_avatar }}" alt="">{% else %}{{ initial }}{% endif %}</span>
                 {{ icon('chevron-down', 'profile-chevron') }}
             </summary>
             <div class="profile-menu motion-popup">
                 <div class="profile-identity">
-                    <span class="profile-avatar" aria-hidden="true">{{ initial }}</span>
+                    <span class="profile-avatar" aria-hidden="true">{% if user_avatar %}<img src="{{ user_avatar }}" alt="">{% else %}{{ initial }}{% endif %}</span>
                     <div class="profile-identity-text">
                         <strong>{{ current_user.name }}</strong>
                         <p>{{ current_user.email }}</p>
                     </div>
                 </div>
                 <div class="profile-section">
-                    <span class="profile-item" aria-disabled="true">{{ icon('user-round') }} Мій профіль</span>
-                    <span class="profile-item" aria-disabled="true">{{ icon('luggage') }} Мої подорожі</span>
+                    <a class="profile-item" href="{{ url_for('profile.show_profile') }}">{{ icon('user-round') }} Мій профіль</a>
+                    <a class="profile-item" href="{{ url_for('trips.trip_list') }}">{{ icon('luggage') }} Мої подорожі</a>
                 </div>
                 <form class="profile-section" method="post" action="{{ url_for('auth.logout') }}">
                     {{ logout_form.hidden_tag() }}

@@ -87,3 +87,22 @@ def verify_reset_token(token):
 
     except (SignatureExpired, BadSignature):
         return None
+
+
+def generate_email_change_token(user, new_email):
+    """Токен зміни пошти. Нову адресу зберігаємо лише в підписаному посиланні, без змін у БД."""
+    return get_serializer().dumps(
+        {"user_id": user.id, "email": user.email, "new_email": new_email},
+        salt="email-change"
+    )
+
+
+def verify_email_change_token(token):
+    try:
+        data = get_serializer().loads(token, salt="email-change", max_age=86400)
+    except (SignatureExpired, BadSignature):
+        return None
+    if (not isinstance(data, dict) or not isinstance(data.get("user_id"), int)
+            or not isinstance(data.get("email"), str) or not isinstance(data.get("new_email"), str)):
+        return None
+    return data

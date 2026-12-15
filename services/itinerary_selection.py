@@ -19,6 +19,8 @@ class Cost:
     value: Decimal | None = None
     currency: str | None = None
     note: str = ""
+    # Група для діаграми бюджету: transport, lodging, tickets, food, local, other.
+    group: str = "other"
 
 
 def proximity(first, second):
@@ -31,22 +33,23 @@ def proximity(first, second):
 
 def transport_cost(offer, label, trip):
     if not offer or offer["price"] is None:
-        return Cost(label, "невідомо")
+        return Cost(label, "невідомо", group="transport")
     basis = offer.get("price_basis")
     amount = offer["price"]
     if basis == "per_passenger":
         amount *= trip["adults"] + len(trip["child_ages"])
     state = "відомо" if basis in ("group", "per_passenger") else "орієнтовно"
     note = "основа ціни невідома" if state == "орієнтовно" else "сума за групу за даними пропозиції"
-    return Cost(label, state, amount, offer["currency"], note)
+    return Cost(label, state, amount, offer["currency"], note, "transport")
 
 
 def hotel_cost(offer):
     if not offer or offer["total_price"] is None:
-        return Cost("Житло", "невідомо")
+        return Cost("Житло", "невідомо", group="lodging")
     taxes = {"after_tax": "із податками", "before_tax": "до податків", "unspecified": "податки не уточнено"}
     return Cost("Житло", "орієнтовно", offer["total_price"], offer["currency"],
-                f"{taxes.get(offer.get('total_price_tax_status'), 'податки не уточнено')}, сума за всі кімнати не підтверджена")
+                f"{taxes.get(offer.get('total_price_tax_status'), 'податки не уточнено')}, сума за всі кімнати не підтверджена",
+                "lodging")
 
 
 def price_penalty(cost, trip):

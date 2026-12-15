@@ -41,6 +41,16 @@ export function setupLocationPickers(form) {
             notify();
         }
 
+        // Програмне вибір значення (редагування подорожі): без запиту до сервера й без скидання залежних полів.
+        function set(item) {
+            close();
+            selected = item;
+            value.value = item.id;
+            input.value = item.name;
+            input.disabled = false;
+            input.placeholder = input.dataset.searchPlaceholder;
+        }
+
         function activate(index) {
             if (!results.length) return;
             active = (index + results.length) % results.length;
@@ -171,7 +181,7 @@ export function setupLocationPickers(form) {
 
         const parent = pickers.get(country);
         parent?.value.addEventListener("change", reset);
-        pickers.set(value.name, { input, value, close });
+        pickers.set(value.name, { input, value, close, set });
     }
 
     return pickers;

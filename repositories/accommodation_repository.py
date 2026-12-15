@@ -89,7 +89,7 @@ class AccommodationRepository:
         offers = {row["external_id"]: saved_offer(row, prefix) for row in rows if row["fetched_at"] == latest}
         return AccommodationResult(list(offers.values()), received=None, fetched_at=latest)
 
-    def save(self, trip_id, stay, offers, fetched_at):
+    def save(self, trip_id, stay, offers, fetched_at, *, original_stay=None):
         if not offers or fetched_at is None:
             return 0
         prefix = stay.cache_prefix()
@@ -97,7 +97,7 @@ class AccommodationRepository:
             # Схема не має UNIQUE за зовнішнім ID. Блокування серіалізує імпорт однієї подорожі.
             cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", (81753, trip_id))
             cursor.execute("SELECT id FROM trips WHERE id = %s FOR UPDATE", (trip_id,))
-            if self._trip(cursor, trip_id) != stay:
+            if self._trip(cursor, trip_id) != (original_stay or stay):
                 raise ValueError("Параметри подорожі змінилися. Запустіть пошук ще раз.")
             rows = self._records(cursor, trip_id, "v1:")
             if any(row["external_id"].startswith(prefix) and row["fetched_at"] >= fetched_at for row in rows):

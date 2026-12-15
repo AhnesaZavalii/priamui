@@ -7,7 +7,7 @@ import os
 import psycopg
 
 from repositories.itinerary_repository import ItineraryRepository
-from services.itinerary_schedule import TYPES
+from services.place_quality import TYPES, assess
 from services.itinerary_service import generate
 
 
@@ -98,7 +98,7 @@ def print_report(trip, plan):
     if plan.leaders:
         print("Кандидати за базовим рейтингом, до перевірки конкретного часу дня")
         for item in plan.leaders:
-            print(f"  {item.place['name']} · {TYPES[item.kind][0]} · {rating_text(item.rating)}")
+            print(f"  {item.place['name']} · Tier {item.quality.tier} · {TYPES[item.kind][0]} · {rating_text(item.rating)}")
     for reason, count in sorted(plan.exclusions.items()):
         print(f"Відсіяно {count} місць · {reason}.")
     for summary in plan.days:
@@ -118,6 +118,9 @@ def print_report(trip, plan):
             categories = ", ".join(visit.place["category_names"])
             print(f"  {visit.order}. {visit.start:%H:%M} · {visit.place['name']} ({TYPES[visit.kind][0]}, {categories}) "
                   f"· {visit.duration} хв · {visit.distance_km:.2f} км по прямій · переміщення ≈{visit.transfer_minutes} хв.")
+            quality = assess(visit.place)
+            print(f"     Tier {quality.tier} · {quality.reason} · {quality.score:.2f} · "
+                  f"упевненість {quality.confidence} · {scores_text(quality.parts)}")
             print("     " + rating_text(visit.rating))
             print("     " + " ".join(visit.notes))
         print(f"  {summary.end_reason}")

@@ -1,0 +1,7 @@
+<form method="post" action="{{ url_for('trips.retry_trip', trip_id=trip.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="attempt" value="{{ result.attempt_id if result else '' }}">
+    <button class="planner-button primary" type="submit">
+        {% if not result %}Сформувати маршрут{% elif result.status == 'failed' %}Спробувати ще раз{% else %}Оновити план{% endif %}
+    </button>
+</form>

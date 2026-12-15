@@ -1,0 +1,7 @@
+{% extends "auth_base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block auth_content %}
+<p class="auth-copy">{{ text }}</p>
+<p class="auth-footer"><a class="form-link" href="{{ url_for('index') }}">На головну</a></p>
+{% endblock %}

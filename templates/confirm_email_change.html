@@ -1,0 +1,11 @@
+{% extends "auth_base.html" %}
+{% block title %}Підтвердження нової пошти{% endblock %}
+{% block heading %}Підтвердьте нову адресу{% endblock %}
+{% block auth_content %}
+<p class="auth-copy">Після підтвердження вхід і листи Priamui працюватимуть із адресою <strong>{{ new_email }}</strong>.</p>
+<form method="post" class="auth-form" action="{{ url_for('profile.confirm_email', token=token) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="button">Підтвердити нову пошту</button>
+</form>
+<p class="auth-footer"><a href="{{ url_for('profile.show_profile') }}">Залишити поточну пошту</a></p>
+{% endblock %}

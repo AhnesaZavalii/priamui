@@ -8,12 +8,52 @@ from psycopg.rows import dict_row
 from trip_models import DEFAULT_TRAVEL_PACE
 
 
+HIDDEN_NOTES = ("Tier ", "Pageviews:", "Центр цього дня.", "Доповнення до маршруту цього дня.",
+                "Орієнтовний час відвідування й переміщення.", "Коротка перерва перед відвідуванням")
+
+
+def plan_details(plan):
+    """Складові розкладу, які сторінка показує окремими блоками (дорога, обід, відпочинок, повернення)."""
+    visits = {}
+    for visit in plan.visits:
+        visits[str(visit.place["id"])] = {
+            "transfer": visit.transfer_minutes, "origin": visit.origin, "lunch": visit.lunch_minutes,
+            "rest": visit.rest_minutes, "back": visit.return_minutes, "verified": visit.hours_verified,
+            "holiday": visit.holiday_risk, "state": visit.cost.state, "price": visit.cost.note,
+        }
+    days = {}
+    for summary in plan.days:
+        lunch = summary.day.lunch
+        days[str(summary.day.number)] = {
+            "lunch": [lunch[0].strftime("%H:%M"), lunch[1].strftime("%H:%M")] if lunch else None,
+            "meal": summary.meal_suggestion,
+        }
+    return {"visits": visits, "days": days}
+
+
+def cost_rows(plan):
+    return [{"label": cost.label, "state": cost.state, "currency": cost.currency, "note": cost.note,
+             "group": cost.group, "value": str(cost.value) if cost.value is not None else None}
+            for cost in plan.costs]
+
+
+def evening_rows(plan):
+    rows = []
+    for summary in plan.days:
+        slot = summary.evening
+        if slot:
+            rows.append({"day": summary.day.number, "place_id": slot.candidate.place["id"],
+                         "start": slot.start.strftime("%H:%M"), "end": slot.end.strftime("%H:%M"),
+                         "hours_verified": slot.hours_verified})
+    return rows
+
+
 class ItineraryRepository:
     def __init__(self, connect):
         self.connect = connect
 
     @staticmethod
-    def _load(cursor, trip_id):
+    def snapshot(cursor, trip_id):
         trip = cursor.execute("""
             SELECT t.id, t.city_id, t.start_date, t.end_date, t.budget, t.currency,
                    c.name AS city, c.latitude, c.longitude, origin.name AS departure_city,
@@ -58,19 +98,21 @@ class ItineraryRepository:
         places = cursor.execute("""
             SELECT p.id, p.city_id, p.name, p.description, p.latitude, p.longitude,
                    p.estimated_price, p.currency, p.opening_hours, p.fee, p.wikidata_id,
-                   p.wikipedia, p.popularity_views,
+                   p.wikipedia, p.website_url, p.popularity_views, p.popularity_updated_at, p.tourism_metadata,
+                   p.source, n.destination_id AS nearby_for, n.distance_m,
                    ARRAY(SELECT cat.id FROM place_categories pc JOIN categories cat ON cat.id=pc.category_id
                          WHERE pc.place_id=p.id ORDER BY cat.id) AS category_ids,
                    ARRAY(SELECT cat.name FROM place_categories pc JOIN categories cat ON cat.id=pc.category_id
                          WHERE pc.place_id=p.id ORDER BY cat.id) AS category_names
-            FROM places p WHERE p.city_id=%s ORDER BY p.id
-        """, (trip["city_id"],)).fetchall()
+            FROM places p LEFT JOIN nearby_places n ON n.place_id=p.id AND n.destination_id=%s
+            WHERE p.city_id=%s OR n.place_id IS NOT NULL ORDER BY p.id
+        """, (trip["city_id"], trip["city_id"])).fetchall()
         return {"trip": trip, "transport": transport, "hotels": hotels, "places": places}
 
     def load(self, trip_id):
         with self.connect() as conn, conn.cursor(row_factory=dict_row) as cursor:
             cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            return self._load(cursor, trip_id)
+            return self.snapshot(cursor, trip_id)
 
     def save(self, snapshot, plan):
         trip = snapshot["trip"]
@@ -78,32 +120,62 @@ class ItineraryRepository:
             raise ValueError("Маршрут належить іншій подорожі.")
         if not plan.visits:
             return 0
-        rows = self._validated_rows(snapshot, plan)
+        rows = self.validated_rows(snapshot, plan)
         with self.connect() as conn, conn.cursor(row_factory=dict_row) as cursor:
             cursor.execute("SELECT id FROM trips WHERE id=%s FOR UPDATE", (trip["id"],))
-            locked = cursor.execute("""
-                SELECT id FROM places WHERE id=ANY(%s) AND city_id=%s ORDER BY id FOR SHARE
-            """, ([visit.place["id"] for visit in plan.visits], trip["city_id"])).fetchall()
-            if len(locked) != len(rows) or self._load(cursor, trip["id"]) != snapshot:
+            self.lock_places(cursor, trip["city_id"], rows)
+            if self.snapshot(cursor, trip["id"]) != snapshot:
                 raise ValueError("Дані подорожі змінилися, сформуйте маршрут ще раз.")
-            previous = cursor.execute("""
-                SELECT place_id, day_number, visit_order, visit_time, duration_minutes, estimated_cost, notes
-                FROM trip_places WHERE trip_id=%s ORDER BY day_number, visit_order
-            """, (trip["id"],)).fetchall()
-            if [tuple(row.values()) for row in previous] == rows:
-                return 0
-            cursor.execute("DELETE FROM trip_places WHERE trip_id=%s", (trip["id"],))
-            cursor.executemany("""
-                INSERT INTO trip_places
-                    (trip_id, place_id, day_number, visit_order, visit_time, duration_minutes, estimated_cost, notes)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
-            """, ((trip["id"], *row) for row in rows))
+            # Старий CLI записує лише відвідування. Не відокремлюємо їх від вебпідсумку.
+            if cursor.execute("SELECT to_regclass('public.trip_plan_results') AS plans").fetchone()["plans"]:
+                published = cursor.execute("""
+                    SELECT 1 FROM trip_plan_results WHERE trip_id=%s
+                        AND (saved_at IS NOT NULL OR status IN ('pending','running'))
+                """, (trip["id"],)).fetchone()
+                if published:
+                    raise ValueError("Оновіть цей план у вебзастосунку разом із бюджетом і рекомендаціями.")
+            return self.replace_visits(cursor, trip["id"], rows)
+
+    @staticmethod
+    def lock_places(cursor, city_id, rows):
+        ids = [row[0] for row in rows]
+        if not ids:
+            return
+        places = cursor.execute("""
+            SELECT id, city_id FROM places WHERE id=ANY(%s) ORDER BY id FOR SHARE
+        """, (ids,)).fetchall()
+        regional = [row["id"] for row in places if row["city_id"] != city_id]
+        if len(places) != len(ids):
+            raise ValueError("Відвідування не знайдено.")
+        if regional:
+            links = cursor.execute("""
+                SELECT place_id FROM nearby_places
+                WHERE destination_id=%s AND place_id=ANY(%s) ORDER BY place_id FOR SHARE
+            """, (city_id, regional)).fetchall()
+            if len(links) != len(regional):
+                raise ValueError("Немає підтвердженого зв’язку з містом подорожі.")
+
+    @staticmethod
+    def replace_visits(cursor, trip_id, rows):
+        previous = cursor.execute("""
+            SELECT place_id, day_number, visit_order, visit_time, duration_minutes, estimated_cost, notes
+            FROM trip_places WHERE trip_id=%s ORDER BY day_number, visit_order
+        """, (trip_id,)).fetchall()
+        if [tuple(row.values()) for row in previous] == rows:
+            return 0
+        cursor.execute("DELETE FROM trip_places WHERE trip_id=%s", (trip_id,))
+        cursor.executemany("""
+            INSERT INTO trip_places
+                (trip_id, place_id, day_number, visit_order, visit_time, duration_minutes, estimated_cost, notes)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+        """, ((trip_id, *row) for row in rows))
         return len(rows)
 
     @staticmethod
-    def _validated_rows(snapshot, plan):
+    def validated_rows(snapshot, plan):
         trip = snapshot["trip"]
-        allowed = {place["id"] for place in snapshot["places"] if place["city_id"] == trip["city_id"]}
+        allowed = {place["id"] for place in snapshot["places"] if place["city_id"] == trip["city_id"]
+                   or place.get("nearby_for") == trip["city_id"]}
         used = set()
         orders = defaultdict(int)
         rows = []
@@ -120,8 +192,13 @@ class ItineraryRepository:
                     or local_start < plan.city_start or local_end > plan.city_end
                     or (previous_end is not None and local_start < previous_end)):
                 raise ValueError("Маршрут містить несумісні або повторні відвідування.")
-            notes = " ".join((*visit.notes, f"Пряма відстань: {visit.distance_km:.2f} км.",
-                              f"Оцінка переміщення: {visit.transfer_minutes} хв.", visit.cost.note))
+            # Технічні оцінки (рівень, перегляди) та службові фрази не потрапляють у текст для користувача.
+            shown = [note for note in visit.notes if not note.startswith(HIDDEN_NOTES)]
+            if visit.transfer_minutes:
+                # Час рахується від попередньої точки дня: попереднього місця, а для першого — від житла чи центру міста.
+                origin = "попереднього місця" if visit.order > 1 else "житла" if plan.hotel else "центру міста"
+                shown.append(f"Дорога від {origin}: близько {visit.transfer_minutes} хв.")
+            notes = " ".join((*shown, visit.cost.note))
             cost = visit.cost.value if visit.cost.currency == trip["currency"] else None
             rows.append((place_id, visit.day, visit.order, visit.start, visit.duration, cost, notes))
             used.add(place_id)

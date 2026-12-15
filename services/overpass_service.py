@@ -62,6 +62,14 @@ class Place:
     name_uk: bool = False
     relevance: int = 0
     description_language: str | None = None
+    storage_source: str | None = None
+    city_id: int | None = None
+    tourism_metadata: dict = field(default_factory=dict)
+    wikidata_checked_at: datetime | None = None
+    pageviews_checked_at: datetime | None = None
+    photo_checked_at: datetime | None = None
+    assessed_at: datetime | None = None
+    distance_m: int | None = None
 
 
 def valid_coordinates(latitude, longitude):
@@ -232,6 +240,12 @@ def osm_place(element):
         website_url=web_url(tags.get("contact:website")) or web_url(tags.get("website")),
         wikidata_id=qid(tags.get("wikidata")), wikipedia=tagged_wikipedia(tags.get("wikipedia")),
         name_uk=bool(clean_text(tags.get("name:uk"), 255)),
+        tourism_metadata={
+            "tags": {k: tags[k] for k in ("tourism", "building", "historic", "leisure", "amenity", "castle_type",
+                                          "place", "highway", "tunnel", "dog", "office", "government",
+                                          "destroyed", "razed", "permanently_closed") if isinstance(tags.get(k), str)},
+            "heritage": tags.get("heritage") not in (None, "", "no", "0"),
+        },
     )
 
 

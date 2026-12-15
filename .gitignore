@@ -68,6 +68,8 @@ alternateNamesV2.zip
 !/database/migrations/003_ground_transport_metadata.sql
 !/database/migrations/004_city_international_names.sql
 !/database/migrations/005_travel_pace.sql
+!/database/migrations/006_trip_plan_results.sql
+!/database/migrations/007_place_significance.sql
 /.flight-cache/
 /.omio-cache/
 *.dump
@@ -89,3 +91,16 @@ alternateNamesV2.zip
 
 # Manual mail check
 /test_mail.py
+/.wikidata-cache/
+
+# Local AI assistant configuration
+CLAUDE.md
+.claude/
+AGENTS.md
+.codex/
+.agents/
+instance/
+
+# AI-agent progress reports and checkers
+/progress/
+/references/

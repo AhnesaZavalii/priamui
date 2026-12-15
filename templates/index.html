@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% from "trips/_components.html" import icon, location, counter, toggle, error %}
-{% block title %}Планування подорожі{% endblock %}
+{% block title %}{{ 'Редагування подорожі' if edit else 'Планування подорожі' }}{% endblock %}
 {% block body_class %}planner-page{% endblock %}
 {% block scripts %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/loading.css') }}">
 <script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
 <noscript>
     <style>
@@ -18,14 +19,18 @@
     {% include "trips/_header.html" %}
     <div class="planner-messages">{% include "_messages.html" %}</div>
     <div class="planner-hero">
-        <h1>{{ ("Куди прямуємо?", "Куди цього разу?", "Може, кудись новеньке?",
-                "Готові до нових пригод?", "Яке місто наступне?") | random }}</h1>
+        <h1>{% if edit %}Редагування подорожі{% else %}{{ ("Куди прямуємо?", "Куди цього разу?", "Може, кудись новеньке?",
+                "Готові до нових пригод?", "Яке місто наступне?") | random }}{% endif %}</h1>
+        {% if edit %}<p class="planner-hint">Після збереження маршрут буде сформовано заново з новими параметрами.</p>{% endif %}
     </div>
 
-    <form class="planner-card" id="trip-form" method="post" action="{{ url_for('trips.new_trip') }}"
+    <form class="planner-card" id="trip-form" method="post"
+          action="{{ edit.update_url if edit else url_for('trips.new_trip') }}"
+          {% if edit %}data-edit='{{ edit | tojson }}'{% endif %}
           data-metadata="{{ url_for('trips.new_trip') }}" data-max-travelers="{{ max_travelers }}"
           data-max-days="{{ max_days }}" data-today="{{ today }}" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="request_id" value="{{ request_id }}">
         <ol class="planner-steps" aria-label="Кроки планування">
             {% for label, glyph in (('Напрямок', 'map-pin'), ('Хто їде?', 'users'), ('Деталі', 'sliders-horizontal')) %}
                 <li {% if loop.first %}aria-current="step"{% endif %}>
@@ -143,7 +148,7 @@
             </fieldset>
             <div class="planner-actions">
                 <button class="planner-button secondary" type="button" data-back>{{ icon('arrow-left') }} Назад</button>
-                <button class="planner-button primary" type="submit" data-submit>Спланувати подорож {{ icon('arrow-right') }}</button>
+                <button class="planner-button primary" type="submit" data-submit>{{ 'Зберегти й оновити маршрут' if edit else 'Спланувати подорож' }} {{ icon('arrow-right') }}</button>
             </div>
         </section>
     </form>

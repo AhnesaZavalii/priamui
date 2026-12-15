@@ -5,7 +5,9 @@
 {% block scripts %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/loading.css') }}">
 <script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
+{% if state %}<script type="module" src="{{ url_for('static', filename='js/generation.js') }}"></script>{% endif %}
 {% endblock %}
 {% block content %}
 <div class="planner-shell motion-page">
@@ -13,7 +15,17 @@
     <article class="planner-card trip-summary">
         <p class="summary-success">{{ icon('circle-check') }} Подорож збережено</p>
         <h1>{{ trip.city_name }}, {{ trip.country_name }}</h1>
-        <p>Туристичний маршрут ще не сформовано. Нижче — параметри, які ви вибрали.</p>
+        {% if state %}
+            <p role="status" class="generation-stage" data-status-url="{{ url_for('trips.trip_status', trip_id=trip.id) }}"
+               data-result-url="{{ url_for('trips.trip_result', trip_id=trip.id) }}"
+               data-retry-url="{{ url_for('trips.retry_trip', trip_id=trip.id) }}"
+               data-list-url="{{ url_for('trips.trip_list') }}" data-csrf="{{ csrf_token() }}">{{ stages[state.stage] }}</p>
+            <p class="planner-hint">{% if state.saved_at %}Оновлюємо попередній план.{% else %}Туристичний маршрут ще не сформовано.{% endif %} Результат відкриється автоматично.</p>
+            <noscript><a href="{{ url_for('trips.trip_summary', trip_id=trip.id) }}">Перевірити стан планування</a></noscript>
+        {% else %}
+            <p>Подорож збережено до запуску автоматичного планування.</p>
+            {% include "trips/_retry.html" %}
+        {% endif %}
         <dl class="summary-grid">
             <div><dt>Дати</dt><dd>{{ trip.start_date.strftime('%d.%m.%Y') }} — {{ trip.end_date.strftime('%d.%m.%Y') }}</dd></div>
             <div><dt>Тривалість</dt><dd>{{ quantity(trip.days, 'день', 'дні', 'днів') }}, {{ quantity(trip.days - 1, 'ніч', 'ночі', 'ночей') }}</dd></div>
